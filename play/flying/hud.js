@@ -5,11 +5,11 @@ window.CapeFlight.createHud = function (game) {
 
   const {$, mission, course, waterLanding, school, courseRank} = game.setup;
   const {clamp, rad, TAU, renderer, camera, fogCapable} = game.graphics;
-  const {origin, arrival, strip, stripXZ, heightAt} = game.terrain;
+  const {origin, arrival, strip, stripXZ, heightAt, runwayName} = game.terrain;
   const {host, informHost} = game.controls;
   const {spawn, gates, marks} = game.missions;
   const {wheelsDownY, targetLocalZ, finalHeading, runwayPoint, approachPath, finalIndex,
-    approachMark, landingSurface} = game.landing;
+    landingSurface} = game.landing;
   const {waterRotationSpeed, pos, projection, wind, groundHeading} = game.physics;
   const {snow, syncPose} = game.effects;
 
@@ -30,9 +30,14 @@ window.CapeFlight.createHud = function (game) {
   }
   function showLandingHud() {
     if(state.phase==="departure"){
-      $("gateLabel").textContent=origin.name;$("dist").textContent=arrival.name;
+      const ringStart=mission!=="delivery" && !state.fuelStops;
+      $("gateLabel").textContent=ringStart?runwayName:mission==="delivery"?origin.name:"Takeoff";
+      $("dist").textContent=ringStart||mission!=="delivery"?Math.round(state.speed*1.94384)+" kt":arrival.name;
       $("approachGuide").hidden=state.mode!=="flying";$("arrow").hidden=true;
-      $("approachGuide").textContent=state.speed<27?"Full power · hold the centerline":state.hasMotion?"Tilt the top edge toward you to climb":"Pull up to lift off";
+      const rotate=game.physics.rotationSpeed(),knots=Math.round(rotate*1.94384);
+      $("approachGuide").textContent=state.throttle<.85 && state.speed<rotate?"Tap Max for full power":
+        state.speed<rotate?"Full power · hold the centerline · rotate at "+knots+" kt":
+        game.help.helpOn()?"Rotating · lifting off":state.hasMotion?"Rotate · tilt the top edge toward you":"Pull up to lift off";
       return;
     }
     if(state.phase==="takeoff"){
@@ -57,15 +62,15 @@ window.CapeFlight.createHud = function (game) {
     $("gateLabel").textContent = rolling ? (waterLanding?"Water taxi":"Rollout") : target.label;
     $("dist").textContent = rolling ? Math.round(state.speed*1.94384)+" kt" : Math.round(distance)+" m";
     $("approachGuide").hidden = state.mode!=="flying";
-    $("arrow").hidden = true; approachMark.visible=false;
+    $("arrow").hidden = true;
     if(state.mode!=="flying") return;
     if(rolling) {
       $("approachGuide").textContent = waterLanding?"Tap Idle · let the floats settle":"Idle throttle · hold Brake to stop"; return;
     }
     if(!final) {
-      approachMark.position.copy(target.point); approachMark.quaternion.copy(camera.quaternion); approachMark.visible=true;
-      const degrees=Math.round((Math.atan2(target.point.x-pos.x,pos.z-target.point.z)/rad+360)%360);
-      $("approachGuide").textContent = target.label+" · steer "+String(degrees).padStart(3,"0")+"° toward the diamond"; return;
+      // Directions come from the compass: its gold mark is the heading to the circuit's next point.
+      compassTarget=(Math.atan2(target.point.x-pos.x,pos.z-target.point.z)/rad+360)%360;
+      $("approachGuide").textContent = target.label+" · steer "+String(Math.round(compassTarget)%360).padStart(3,"0")+"° on the compass"; return;
     }
     const [cross,along]=stripXZ(pos.x,pos.z);
     const height = Math.max(0,pos.y-wheelsDownY), heightFeet=Math.round(height*3.28084);
@@ -92,7 +97,7 @@ window.CapeFlight.createHud = function (game) {
    $("newFlight").hidden = value !== "paused";
    $("resultBoard").hidden=!(host && course.hasLeaderboard && mission==="trial" && value==="complete");
    $("boardStatus").hidden=true;
-   if(value !== "flying") { $("approachInstrument").hidden=true; $("approachGuide").hidden=true; approachMark.visible=false; }
+   if(value !== "flying") { $("approachInstrument").hidden=true; $("approachGuide").hidden=true; }
    $("trim").disabled = value !== "flying";
    state.tiltPitch = 0; state.tiltBank = 0;
    informHost(value);
@@ -210,13 +215,22 @@ window.CapeFlight.createHud = function (game) {
     ctx.fillStyle="#fff8df";ctx.strokeStyle="#273e38";ctx.lineWidth=2.4;ctx.fill();ctx.stroke();ctx.restore();
   }
   const cardinal=["N","NE","E","SE","S","SW","W","NW"];
+  // Where to steer (the next ring or the landing circuit's next point), as a heading marked on the compass.
+  let compassTarget=null;
   function drawCompass(){
    const ctx=compCtx,w=compCanvas.width,h=compCanvas.height,scale=h/28,deg=((groundHeading()/rad)%360+360)%360;
    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);ctx.translate(w/2,0);ctx.scale(scale,scale);ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign="center";
    for(let t=Math.floor((deg-49)/5)*5;t<=deg+49;t+=5){const norm=(t+720)%360,offset=(t-deg)*w/(scale*98),major=norm%15===0;
    ctx.globalAlpha=clamp(1-Math.abs(t-deg)/57,.08,1);ctx.fillStyle="#173d37";ctx.fillRect(offset,major?17:20,major?1.5:1,major?7:4);
    if(major)ctx.fillText(norm%45===0?cardinal[norm/45]:String(norm).padStart(3,"0"),offset,12);
-   }ctx.globalAlpha=1;$("heading").textContent=String(Math.round(deg)%360).padStart(3,"0")+"° "+cardinal[Math.round(deg/45)%8];
+   }ctx.globalAlpha=1;
+   // The heading to steer: a gold mark on the strip, or at its edge when it is further round.
+   if(compassTarget!==null){
+     const delta=((compassTarget-deg+540)%360)-180,x=clamp(delta,-46,46)*w/(scale*98);
+     ctx.fillStyle="#ffc93a";ctx.strokeStyle="#143b36";ctx.lineWidth=1.2;ctx.beginPath();
+     ctx.moveTo(x,15);ctx.lineTo(x+5,21);ctx.lineTo(x,27);ctx.lineTo(x-5,21);ctx.closePath();ctx.fill();ctx.stroke();
+   }
+   $("heading").textContent=String(Math.round(deg)%360).padStart(3,"0")+"° "+cardinal[Math.round(deg/45)%8];
   }
   function showWind(){
     const indicator=$("wind"), speed=wind.length()/.514444;
@@ -245,6 +259,8 @@ window.CapeFlight.createHud = function (game) {
    }
    if(mission==="delivery")$("missionValue").textContent=state.cargoKg+" kg · "+state.fuelGal.toFixed(1)+" gal · "+
      BDR.t(state.fuelStops?"fuelDone":"fuelDue");
+   if(mission==="dailyrings")$("missionValue").textContent=state.mode==="ready"?"Today's course":
+     window.CapeFlight.dailyRings.clock(state.elapsed)+" · "+state.score+"/10";
    if(mission==="daily")$("missionValue").textContent=state.mode==="complete"?state.landingPoints+" / 100":Math.max(0,60-Math.floor(state.missionSeconds))+" s";
    if(state.simulation){
      const fpm=Math.round(state.speed*Math.sin(state.pathAngle)*196.8504/10)*10;
@@ -253,12 +269,14 @@ window.CapeFlight.createHud = function (game) {
    $("stallWarning").hidden=!state.stalled || state.mode!=="flying";
    $("speed").textContent=Math.round(state.speed*1.94384);$("alt").textContent=Math.round(pos.y*3.28084).toLocaleString("en-US");
    $("thrust").style.width=Math.round(state.throttle*100)+"%";$("power").textContent=Math.round(state.throttle*100)+"%";
+   compassTarget=null;
    if(state.phase!=="rings")showLandingHud();
    else if(state.nextGate>=0){
     const g=gates[state.nextGate],d=pos.distanceTo(g.center);$("gateLabel").textContent="Ring "+String(state.nextGate+1).padStart(2,"0");$("dist").textContent=d<1000?Math.round(d)+" m":(d/1000).toFixed(1)+" km";
     projection.copy(g.center).project(camera);
     const outside=projection.z>1||Math.abs(projection.x)>.93||Math.abs(projection.y)>.94;
     $("arrow").hidden=!(outside&&state.mode==="flying");
+    compassTarget=(Math.atan2(g.center.x-pos.x,pos.z-g.center.z)/rad+360)%360;
     if(outside&&state.mode==="flying"){const bearing=Math.atan2(g.center.x-pos.x,pos.z-g.center.z)-groundHeading(),delta=Math.atan2(Math.sin(bearing),Math.cos(bearing));
      $("arrow").textContent=Math.abs(delta)>.22?(delta<0?"◀ Ring to the left":"Ring to the right ▶"):(g.center.y>pos.y?"▲ Ring above":"▼ Ring below");
     }

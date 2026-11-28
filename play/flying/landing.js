@@ -3,7 +3,7 @@
 window.CapeFlight.createLanding = function (game) {
   const state = game.state;
 
-  const {T, $, schoolCourses, saves, saveLandingScore, mission, daily, course, waterLanding,
+  const {T, $, schoolCourses, saves, saveLandingScore, mission, daily, course, waterLanding, spec,
     snowWeather, stage, school, courseRank, graduation, schoolLabel} = game.setup;
   const {clamp, mix, rad, vec, scene, fogCapable, basic, mesh, box} = game.graphics;
   const {runwayName, arrival, strip, deliveryName, stripXZ, heightAt, field, paint} = game.terrain;
@@ -54,14 +54,6 @@ window.CapeFlight.createLanding = function (game) {
     return {label,point:runwayPoint(final[0],strip.y+final[1])};
   });
   const finalIndex = approachPath.length - 1;
-  const approachMark = new T.Group();
-  scene.add(approachMark);
-  const markerOutline = new T.LineLoop(
-    new T.BufferGeometry().setFromPoints([vec(0,16,0),vec(17,0,0),vec(0,-16,0),vec(-17,0,0)]),
-    new T.LineBasicMaterial({color:0xfff7d5})
-  );
-  approachMark.add(markerOutline);
-  approachMark.visible = false;
   const landingLights = new T.Group();
   if(!waterLanding)field.add(landingLights);
   const lampGeo = new T.SphereGeometry(.83,6,4), lampPaint = basic("#ffed9a");
@@ -100,20 +92,24 @@ window.CapeFlight.createLanding = function (game) {
     if(mission==="trial")$("levelHint").textContent=course.hasLeaderboard?"Fly all 10 rings in order · Simulator, Normal":"Race your personal ghost · 10 rings";
     if(mission==="delivery")$("levelHint").textContent=deliveryName+" · "+arrival.length+" m strip · Fuel stop at "+runwayName;
     if(mission==="daily") $("levelHint").textContent=dailyBrief();
+    if(mission==="dailyrings")$("levelHint").textContent="Today's ring course over "+course.name+" · 10 rings, about "+
+      Math.round(game.missions.dailyCourse.seconds/60)+" min with the landing at "+runwayName;
   }
   function dailyBrief() {
     return daily.day+" UTC · "+runwayName+" · wind from "+String(daily.direction).padStart(3,"0")+"° at "+daily.knots+" kt";
   }
-  function endMission(title,detail) {
+  /** End the flight with a result for hangar credits: a medal, finished, penalty, or (by default) attempted. */
+  function endMission(title,detail,result="attempted") {
     if(state.flightUnlocks?.length)detail+=" · Unlocked: "+state.flightUnlocks.join(", ");
-    clearInput(); game.hud.setMode("complete"); $("toast").hidden=true; game.hud.panel(title,detail,"Flight setup"); game.hud.renderHud();
+    clearInput(); game.hud.setMode("complete"); $("toast").hidden=true; game.hud.panel(title,detail,"Flight setup");
+    game.hangar.award(result); game.hud.renderHud();
   }
   state.landingPoints = 0;
   state.outsideRiverSeconds = 0;
   function dailyResult(points,reason) {
     state.landingPoints=points;
     saveLandingScore(points);
-    endMission("Touchdown · "+points+" / 100",reason+" · "+daily.day+" UTC");
+    endMission("Touchdown · "+points+" / 100",reason+" · "+daily.day+" UTC",points>0?game.hangar.medal(points):"attempted");
   }
   function setPhase(value) {
     state.waterClimbRemaining=0;
@@ -122,7 +118,6 @@ window.CapeFlight.createLanding = function (game) {
     document.body.dataset.practice=String(state.practice);
     $("practiceScore").hidden=!state.practice; $("practiceLevel").textContent=state.level.name;
     landingLights.visible = value !== "rings";
-    approachMark.visible = false;
     state.braking = false;
   }
   function positionOnFinal() {
@@ -185,18 +180,20 @@ window.CapeFlight.createLanding = function (game) {
     const error = Math.abs(normalizedAngle(state.heading-finalHeading));
     const alignment = Math.min(error,Math.PI-error)/rad;
     const knots = state.speed*1.94384;
-    if(fogCapable && error/rad>state.level.maxHeading){failLanding("Align with the inbound course");return;}
-    if(!waterLanding && alignment>state.level.maxHeading) { failLanding("Line up with the runway"); return; }
+    if(fogCapable && error/rad>state.level.maxHeading*spec.drift){failLanding("Align with the inbound course");return;}
+    if(!waterLanding && alignment>state.level.maxHeading*spec.drift) { failLanding("Line up with the runway"); return; }
     if(waterLanding && state.pitch < -5*rad){failLanding("Float bow dug in · raise the nose");return;}
     if(knots>state.level.maxKnots) { failLanding("Touchdown too fast"); return; }
     if(Math.abs(state.bank)/rad>state.level.maxBank) { failLanding("Level your wings"); return; }
-    if(sink>state.level.maxSink) { failLanding("Hard landing · ease the nose up"); return; }
+    if(sink>state.level.maxSink*spec.sink) { failLanding("Hard landing · ease the nose up"); return; }
+    // Every landing is scored against the stock limits; the score sets the medal for hangar credits.
+    const along=stripXZ(game.physics.pos.x,game.physics.pos.z)[1];
+    const quality=(error,limit)=>1-clamp(error/limit,0,1);
+    const points=Math.round(30*quality(sink,state.level.maxSink)+20*quality(Math.abs(cross),strip.width/2)+
+      15*quality(Math.abs(state.bank)/rad,state.level.maxBank)+15*quality(error/rad,state.level.maxHeading)+
+      10*quality(Math.abs(along-targetLocalZ),strip.length*.5)+10*quality(Math.abs(knots-55),20));
+    state.touchdownPoints=points;
     if(mission==="daily" || mission==="fog" || graduation){
-      const along=stripXZ(game.physics.pos.x,game.physics.pos.z)[1];
-      const quality=(error,limit)=>1-clamp(error/limit,0,1);
-      const points=Math.round(30*quality(sink,state.level.maxSink)+20*quality(Math.abs(cross),strip.width/2)+
-        15*quality(Math.abs(state.bank)/rad,state.level.maxBank)+15*quality(error/rad,state.level.maxHeading)+
-        10*quality(Math.abs(along-targetLocalZ),strip.length*.5)+10*quality(Math.abs(knots-55),20));
       state.landingPoints=points;
       if(mission==="daily"){
         dailyResult(points,Math.round(knots)+" kt · "+sink.toFixed(1)+" m/s descent · "+Math.abs(cross).toFixed(1)+" m off center");
@@ -227,12 +224,14 @@ window.CapeFlight.createLanding = function (game) {
       const penalty=game.fuel.penalty(), time=BDR.math.formatTime((state.elapsed+penalty)*1000);
       state.deliveryTime=state.elapsed+penalty;
       endMission("Cargo delivered",state.cargoKg+" kg delivered to "+arrival.name+" in "+time+
-        (penalty?" · "+BDR.t("missedFuel",{s:penalty}):" · "+BDR.t("fuelDone"))+" · "+state.fuelGal.toFixed(1)+" gal remaining");return;
+        (penalty?" · "+BDR.t("missedFuel",{s:penalty}):" · "+BDR.t("fuelDone"))+" · "+state.fuelGal.toFixed(1)+" gal remaining",
+        penalty?"penalty":game.hangar.medal(state.touchdownPoints));return;
     }
     if(mission==="fog"){
       saveLandingScore(state.landingPoints);
       game.hud.panel("Fog landing · "+state.landingPoints+"/100",runwayName+" · "+touchdownKnots+" kt at touchdown · "+
         touchdownSink.toFixed(1)+" m/s descent","Fly again");
+      game.hangar.award(game.hangar.medal(state.landingPoints));
       $("newFlight").hidden=false;game.hud.renderHud();return;
     }
     if(school && state.score===gates.length){
@@ -250,11 +249,24 @@ window.CapeFlight.createLanding = function (game) {
       game.hud.panel(next?"Course "+(stage+1)+" passed":"Expert flight school complete",
         courseRank+" · "+touchdownKnots+" kt at touchdown · "+(next?"Next: "+next.name:"Fog landing "+state.landingPoints+"/100 · All ten courses passed."),
         next?"Next course":"Flight setup");
+      game.hangar.award(game.hangar.medal(state.touchdownPoints));
       $("newFlight").hidden=!next;game.hud.renderHud();return;
+    }
+    if(mission==="dailyrings" && !state.practice && state.score===gates.length){
+      // Seconds for the whole flight; pace over the rings alone, so it compares across days' courses.
+      const result={seconds:Math.round(state.elapsed*10)/10,pace:Math.round(game.missions.dailyCourse.ringPath/Math.max(1,state.ringSeconds)*100)/100};
+      saveLandingScore(result);
+      game.hud.panel("Daily course · "+window.CapeFlight.dailyRings.clock(result.seconds),
+        state.level.name+" · 10/10 rings · "+touchdownKnots+" kt at touchdown · "+
+        window.CapeFlight.dailyRings.summary(state.dailyRings,daily.day).join(" "),"New flight");
+      game.hangar.award(game.hangar.medal(state.touchdownPoints));
+      return;
     }
     const title = state.practice ? "Practice landing complete" : state.score===gates.length ? "Course complete" : "Landed early";
     const rings = state.practice ? "" : state.score+"/10 rings · ";
     game.hud.panel(title,state.level.name+" · "+rings+touchdownKnots+" kt at touchdown · "+touchdownSink.toFixed(1)+" m/s descent","New flight");
+    // A full ring course earns a medal for its landing; landing with rings missed is finished with penalties.
+    game.hangar.award(state.score===gates.length?game.hangar.medal(state.touchdownPoints):"penalty");
   }
   function updateSchoolMenu(){
     Array.from($("destination").children).forEach((option,index)=>{
@@ -273,7 +285,7 @@ window.CapeFlight.createLanding = function (game) {
   }
 
   return {pavementY, wheelsDownY, courseLevels, targetLocalZ, finalHeading, runwayPoint, touchdownPoint,
-    approachPath, finalIndex, approachMark, chooseLevel, endMission, dailyResult, setPhase,
+    approachPath, finalIndex, chooseLevel, endMission, dailyResult, setPhase,
     positionOnFinal, placeOnFinal, beginPractice, normalizedAngle, landingSurface, onDestination, failLanding,
     tryTouchdown, groundRoll, advanceApproach};
 };

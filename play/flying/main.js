@@ -11,9 +11,12 @@ window.CapeFlight.ready = (async () => {
   const saves = await app.openSaves();
   const saved = saves.initial;
   const parents=app.createParents(saves,$);
-  // Racing's adaptive math record. Saves from before WO-4 kept mathLevel and mathRecent instead.
-  state.math = BDR.quiz.normalize(saved.mathProgress ?? {level:saved.mathLevel, recent:saved.mathRecent});
-  state.progress = {mathLevel:state.math.level, highestMathLevel:Math.max(saved.highestMathLevel ?? 1, state.math.level),
+  // Racing's adaptive math record. Saves from before WO-4 kept mathLevel and mathRecent instead, and saves without
+  // answered or days are from the old ten-level ladder: both move to the level where the same questions start now.
+  const savedMath = saved.mathProgress ?? {level:saved.mathLevel, recent:saved.mathRecent};
+  state.math = BDR.quiz.normalize(savedMath);
+  const highest = "answered" in savedMath || "days" in savedMath ? saved.highestMathLevel ?? 1 : BDR.quiz.normalize({level:saved.highestMathLevel ?? 1}).level;
+  state.progress = {mathLevel:state.math.level, highestMathLevel:Math.max(highest, state.math.level),
     correctTotal:saved.correctTotal ?? 0};
   const hash = window.location.hash.slice(1);
   const settings = saved.settings || {};
@@ -23,7 +26,7 @@ window.CapeFlight.ready = (async () => {
   const schoolCourses=Object.values(courses);
   state.schoolCleared = Number.isInteger(saved.schoolCleared) && saved.schoolCleared >= 0 && saved.schoolCleared <= schoolCourses.length
     ? saved.schoolCleared : 0;
-  const missions = {school:"Flight school", fog:"Fog landing", classic:"Ring course", daily:"Daily landing", delivery:"Bush deliveries", trial:"Ghost time trial", slalom:"Canyon run"};
+  const missions = {school:"Flight school", fog:"Fog landing", classic:"Ring course", daily:"Daily landing", dailyrings:"Daily ring course", delivery:"Bush deliveries", trial:"Ghost time trial", slalom:"Canyon run"};
   const fleet={
     // Simulator top speeds in m/s at full power in trimmed, level flight.
     trainer:{name:"Sport Trainer",body:"#bd3923",wing:"#e44f2b",trim:"#963823",roll:1,pitch:1,power:1,simTopSpeed:59,span:6.99,tipY:.21},
@@ -51,6 +54,8 @@ window.CapeFlight.ready = (async () => {
       return schoolCourses[requested>=0 && requested<=available?requested:available].id;
     }
     if(mission==="daily")return daily.field;
+    // The daily ring course is a world of its own (below); Cape Aidan stands in for saved settings and unlocks.
+    if(mission==="dailyrings")return "island";
     if(mission==="slalom")return schoolCourses.find(course=>course.slalom).id;
     if(mission==="delivery" && !courses[destinationId]?.deliveryFields?.length)return "island";
     return Object.hasOwn(courses,destinationId)?destinationId:"island";
@@ -62,14 +67,15 @@ window.CapeFlight.ready = (async () => {
   const destination=openItem(wanted)?wanted:"island";
   function requirement(id){
     const [key,value]=app.unlockRules[id];
-    return key==="mathLevel"?"Unlocks at math level "+value:
-      "Unlocks at "+value+" correct answers ("+Math.max(0,value-state.progress.correctTotal)+" to go)";
+    // Each hint says how to earn it: math answers at fuel stops count too, but a drill is always available.
+    return (key==="mathLevel"?"Unlocks at math level "+value:
+      "Unlocks at "+value+" correct math answers ("+Math.max(0,value-state.progress.correctTotal)+" to go)")+": try a Hangar Drill.";
   }
   // Courses and planes each get their own padlock line under the pickers.
   function hint(text,target="unlockHint"){
     $(target).textContent=text;$(target).hidden=!text;
   }
-  const course=courses[destination];
+  const course=mission==="dailyrings"?app.dailyRings.world(daily.day):courses[destination];
   const terrain=course.terrain;
   const waterLanding=course.surface==="water", snowWeather=course.weather==="snow";
   const layoutNumber=Number(requestedLayout);
@@ -82,7 +88,10 @@ window.CapeFlight.ready = (async () => {
   const preferredAircraft=Object.hasOwn(fleet,requestedAircraft) && openItem(requestedAircraft)?requestedAircraft:"trainer";
   const standardAircraft=mission==="daily" || mission==="trial";
   const aircraft=standardAircraft?"trainer":preferredAircraft;
-  const spec=fleet[aircraft];
+  // Upgrade multipliers start at 1 for every plane (data/upgrades.js adds to them per step).
+  for(const model of Object.values(fleet))for(const key of ["climb","speed","sink","drift"])model[key]??=1;
+  // Hangar upgrades apply except in the time trial and the daily challenge, which fly stock planes.
+  const spec=BDR.garage.apply(fleet[aircraft],BDR.garage.appliesIn(mission)?BDR.garage.normalize(saved.upgrades)[aircraft]:null);
   for(const [id,model] of Object.entries(fleet)){
     const option=document.createElement("option");option.value=id;option.textContent=model.name;
     $("aircraft").appendChild(option);
@@ -115,7 +124,8 @@ window.CapeFlight.ready = (async () => {
       for(const option of $(picker).children){
         const id=option.value;
         option.baseLabel ??= option.textContent;
-        if(openItem(id)){option.textContent=option.baseLabel;continue;}
+        // (The daily ring course's own world is not a lockable course.)
+        if(!items[id] || openItem(id)){option.textContent=option.baseLabel;continue;}
         option.textContent="🔒 "+items[id].name+" · "+requirement(id);
         if(!next)next=option.textContent;
       }
@@ -124,10 +134,18 @@ window.CapeFlight.ready = (async () => {
   }
   updateLocks();
   $("destination").value=destination;
-  $("destination").disabled=mission==="daily" || mission==="slalom";
+  if(mission==="dailyrings"){
+    const today=document.createElement("option");today.value="daily";today.textContent=course.name;
+    $("destination").appendChild(today);$("destination").value="daily";
+  }
+  $("destination").disabled=mission==="daily" || mission==="dailyrings" || mission==="slalom";
   $("destination").addEventListener("change",()=>changeDestination($("destination").value));
   if(["easy","normal","hard","expert"].includes(initialDifficulty)) $("difficulty").value=initialDifficulty;
   if(initialHandling==="sim") $("handling").value="sim";
+  if(settings.flightHelp===false) $("flightHelp").value="off";
+  if(settings.startFrom==="air") $("startFrom").value="air";
+  // iPad only (shown by capeFlight.setDevice): tilt steering switched back on.
+  if(settings.tiltSteering===true) $("tiltSteering").value="tilt";
   if(mission==="daily" || mission==="trial"){
     $("handling").value="sim"; $("difficulty").value="normal";
     $("handling").disabled=true; $("difficulty").disabled=true;
@@ -140,17 +158,26 @@ window.CapeFlight.ready = (async () => {
   }
   let lastSettings=saved.settings;
   function saveSettings(id=destination, selected=mission, model=aircraft){
-    const value={course:id, mission:selected, aircraft:model, difficulty:$("difficulty").value, flightModel:$("handling").value};
+    const value={course:id, mission:selected, aircraft:model, difficulty:$("difficulty").value, flightModel:$("handling").value,
+      flightHelp:$("flightHelp").value!=="off",
+      startFrom:$("startFrom").value==="air"?"air":"runway", tiltSteering:$("tiltSteering").value==="tilt"};
     if(lastSettings && Object.keys(value).every(key=>lastSettings[key]===value[key]))return;
     lastSettings=value;
     return saves.set("settings",value).then(record=>{
       if(!record && lastSettings===value)lastSettings=null;
     });
   }
+  // Daily ring course history: { day: { seconds, pace, flights } } (see dailyrings.js).
+  state.dailyRings=app.dailyRings.normalize(saved.dailyRings);
   function showLandingBest(){
     const output=$("landingBest");
-    output.hidden=mission!=="daily" && mission!=="fog";
+    output.hidden=mission!=="daily" && mission!=="fog" && mission!=="dailyrings";
     if(output.hidden)return;
+    if(mission==="dailyrings"){
+      const today=state.dailyRings[daily.day];
+      output.textContent=(today?"Today's best "+app.dailyRings.clock(today.seconds)+" · ":"")+app.dailyRings.summary(state.dailyRings,daily.day)[0];
+      return;
+    }
     const score=mission==="daily" ? (saved.dailyBest?.day===daily.day?saved.dailyBest.score:null) : saved.fogBest?.[destination];
     output.textContent=(mission==="daily"?"Today's best":"Course best")+" · "+(score==null?"No score yet":score+"/100");
   }
@@ -159,6 +186,10 @@ window.CapeFlight.ready = (async () => {
       const previous=saved.dailyBest?.day===daily.day?saved.dailyBest.score:0;
       saved.dailyBest={day:daily.day,score:Math.max(previous,score)};
       saves.set("dailyBest",{day:daily.day,score});
+    }else if(mission==="dailyrings"){
+      const entry=app.dailyRings.record(state.dailyRings[daily.day],score);
+      state.dailyRings=app.dailyRings.withEntry(state.dailyRings,daily.day,entry);
+      saves.set("dailyRings",{[daily.day]:entry});
     }else if(mission==="fog"){
       saved.fogBest ??= {};
       saved.fogBest[destination]=Math.max(saved.fogBest[destination]??0,score);
@@ -218,9 +249,11 @@ window.CapeFlight.ready = (async () => {
   game.missions = app.createMissions(game);
   game.landing = app.createLanding(game);
   game.fuel = app.createFuelStrip(game);
+  game.help = app.createFlightHelp(game);
   game.physics = app.createPhysics(game);
   game.effects = app.createEffects(game);
   game.hud = app.createHud(game);
+  game.hangar = app.createHangar(game);
 
   const {TAU, renderer, scene, camera, fogCapable} = game.graphics;
   const {origin, deliveryAngle, waterMat} = game.terrain;
@@ -234,7 +267,7 @@ window.CapeFlight.ready = (async () => {
   const {hidePanel, panel, markScore, setMode, renderHud, resize} = game.hud;
 
   function start(){
-   if(state.mode!=="ready")return;
+   if(state.mode!=="ready" || game.hangar.open)return;
    if(mission==="delivery"){loadDelivery();setMode("flying");hidePanel();}
    else if(mission==="daily" || mission==="fog"){
      if(mission==="daily" && daily.day!==dailyConditions().day){window.location.reload();return;}
@@ -250,11 +283,29 @@ window.CapeFlight.ready = (async () => {
     state.speed=0;state.heading=-angle;state.bank=0;state.pitch=0;state.pathAngle=0;state.throttle=0;setThrottle(0);
     setPhase("departure");state.pathIndex=0;gates.forEach(g=>{g.group.visible=false;});syncPose(0,true);
   }
+  // Ring flights on land start lined up on the home runway for a takeoff (the time trial keeps its flying start
+  // so times compare; the canyon run, fog and daily landings start where they always have; water courses
+  // already take off from the water). Air start skips it.
+  const takeoffMissions=["school","classic","dailyrings"];
+  // (The canyon's runway is at the far end of the gorge from its first ring, so it keeps its flying start.)
+  $("startFrom").disabled=waterLanding || terrain.type==="gorge" || !takeoffMissions.includes(mission);
+  function runwayStart(){return !$("startFrom").disabled && $("startFrom").value!=="air";}
+  function lineUpForTakeoff(){
+    const {runwayPoint,finalHeading,wheelsDownY}=game.landing,runway=game.terrain.strip;
+    pos.copy(runwayPoint(runway.length/2-15,wheelsDownY));state.heading=finalHeading;
+    state.speed=0;state.bank=0;state.pitch=0;state.pathAngle=0;
+    state.departureStrip=runway;state.resumePhase="rings";setPhase("departure");
+    // With Arcade's flight help the engine goes to full power by itself; otherwise the pilot sets it.
+    const power=state.flightHelp && !state.simulation?100:0;setThrottle(power);state.throttle=power/100;
+  }
   function reset(fly=true){
-   state.flightUnlocks=[];updateLocks();game.fuel.reset();
+   state.flightUnlocks=[];updateLocks();game.fuel.reset();state.awarded=false;
    game.physics.wind.set(0,0,0);
    state.passedStage=false;state.missionSeconds=0; state.landingPoints=0;state.outsideRiverSeconds=0;state.ghostIndex=0;
    state.simulation=fogCapable || $("handling").value==="sim";
+   // Flight help is Arcade only: the Simulator model has its own feel and the help would fight it.
+   $("flightHelp").disabled=state.simulation;
+   state.flightHelp=$("flightHelp").value!=="off";
    $("flightDynamics").hidden=!state.simulation;
    state.pathAngle=0; game.physics.resetLoop();
    state.practice=false; state.landingRetry=false; state.pathIndex=0; setPhase(waterLanding?"takeoff":"rings");
@@ -268,6 +319,7 @@ window.CapeFlight.ready = (async () => {
    if(mission==="trial")state.samples=[samplePose(0)];
    if(mission==="delivery")loadDelivery();
    if(mission==="fog"){positionOnFinal();gates.forEach(g=>{g.group.visible=false;});}
+   if(runwayStart())lineUpForTakeoff();
    if(fogCapable)updateApproachFog(0,true);
    setMode(fly?"flying":"ready");syncPose(0,true);renderHud();
   }
@@ -284,6 +336,9 @@ window.CapeFlight.ready = (async () => {
 
   for(const id of ["cargo","fuel"])$(id).addEventListener("change",()=>reset(false));
   $("handling").addEventListener("change",()=>{saveSettings();reset(false);});
+  $("flightHelp").addEventListener("change",()=>{saveSettings();reset(false);});
+  $("startFrom").addEventListener("change",()=>{saveSettings();reset(false);});
+  $("tiltSteering").addEventListener("change",()=>{saveSettings();informHost("tiltSteering:"+($("tiltSteering").value==="tilt"?"on":"off"));});
   $("difficulty").addEventListener("change",()=>{saveSettings();chooseLevel();});
   $("practice").addEventListener("click",beginPractice);
   $("newFlight").addEventListener("click",()=>reset(false));
@@ -345,7 +400,7 @@ window.CapeFlight.ready = (async () => {
    if(state.mode==="ready"||state.mode==="flying"){for(const prop of propellers)prop.rotation.z=(prop.rotation.z+dt*(55+state.throttle*61))%TAU;simClock+=dt;waterMat.uniforms.time.value=simClock;if(snow)snow.material.uniforms.weatherTime.value=simClock;}
    if(state.toastTime>0&&state.mode==="flying"){state.toastTime-=dt;if(state.toastTime<=0)$("toast").hidden=true;}
    if(fogCapable && (state.mode==="ready" || state.mode==="flying"))updateApproachFog(dt);
-   syncPose(dt);showAirspeed(dt);hudClock+=dt;if(hudClock>.07){renderHud();hudClock=0;}
+   syncPose(dt);if(game.hangar.open)game.hangar.view.frame(dt);showAirspeed(dt);hudClock+=dt;if(hudClock>.07){renderHud();hudClock=0;}
    renderer.render(scene,camera);
   }
   game.session = {start, reset, pauseFlight, impact, panelAction, suspend, frame};

@@ -61,10 +61,10 @@ window.CapeFlight.createFuelStrip = function (game) {
     if (!waterLanding && Math.abs(cross) > strip.width / 2 - 1.15) { game.landing.failLanding("Wheel off the runway"); return; }
     const error = Math.abs(game.landing.normalizedAngle(state.heading + strip.angle));
     const alignment = Math.min(error, Math.PI - error) / rad, knots = state.speed * 1.94384;
-    if (alignment > state.level.maxHeading) { game.landing.failLanding("Line up with the runway"); return; }
+    if (alignment > state.level.maxHeading * game.setup.spec.drift) { game.landing.failLanding("Line up with the runway"); return; }
     if (knots > state.level.maxKnots) { game.landing.failLanding("Touchdown too fast"); return; }
     if (Math.abs(state.bank) / rad > state.level.maxBank) { game.landing.failLanding("Level your wings"); return; }
-    if (sink > state.level.maxSink) { game.landing.failLanding("Hard landing · ease the nose up"); return; }
+    if (sink > state.level.maxSink * game.setup.spec.sink) { game.landing.failLanding("Hard landing · ease the nose up"); return; }
     pos.y = wheelsDownY; state.pitch = 0; state.bank = 0; state.pathAngle = 0; game.physics.resetLoop();
     state.fuelDir = travel(state.heading);
     state.resumePhase = mission === "delivery" ? "approach" : waterLanding ? "takeoff" : "rings";

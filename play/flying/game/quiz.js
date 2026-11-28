@@ -23,11 +23,11 @@
   const KINDS = {
     add(rng, l) {
       const a = int(rng, 0, l.max), b = int(rng, 0, l.max - a);
-      return { prompt: a + " + " + b + " = ?", speech: BDR.t("sayPlus", { a, b }), answer: a + b };
+      return { prompt: a + " + " + b + " = ?", speech: BDR.t("sayPlus", { a, b }), answer: a + b, trivial: !a || !b };
     },
     sub(rng, l) {
       const a = int(rng, 1, l.max), b = int(rng, 0, a);
-      return { prompt: a + " " + MINUS + " " + b + " = ?", speech: BDR.t("sayMinus", { a, b }), answer: a - b };
+      return { prompt: a + " " + MINUS + " " + b + " = ?", speech: BDR.t("sayMinus", { a, b }), answer: a - b, trivial: !b || b === a };
     },
     addSub(rng, l) {
       return rng() < 0.5 ? KINDS.add(rng, l) : KINDS.sub(rng, l);
@@ -37,11 +37,11 @@
       return { prompt: a + " × " + b + " = ?", speech: BDR.t("sayTimes", { a, b }), answer: a * b };
     },
     divide(rng, l) {
-      const b = int(rng, 1, l.max), q = int(rng, 1, l.max), a = b * q;
+      const b = int(rng, 1, l.by || l.max), q = int(rng, 1, l.max), a = b * q;
       return { prompt: a + " ÷ " + b + " = ?", speech: BDR.t("sayDivide", { a, b }), answer: q };
     },
-    twoByOne(rng) {
-      const a = int(rng, 10, 99), b = int(rng, 2, 9);
+    twoByOne(rng, l) {
+      const a = int(rng, 10, 99), b = int(rng, 2, l.by || 9);
       return { prompt: a + " × " + b + " = ?", speech: BDR.t("sayTimes", { a, b }), answer: a * b };
     },
     order(rng, l) {
@@ -99,40 +99,76 @@
   /**
    * A question for a level: { level, prompt, speech, answer, choices: [3 ascending numbers], labels: [3 strings] }.
    * The right answer's rank is drawn first, so lowest, middle and highest are equally likely.
+   * (Flying's addition to Racing's file: `used`, from newSet, applies the set rules for drills and fuel stops, and
+   * there about 15% of questions are review from a random lower level; `level` on the question says which.)
    */
-  function question(level, rng) {
-    const l = levelData(level);
-    const rank = int(rng, 0, 2);
-    for (;;) {
+  const REVIEW_TRIES = 1000; // a review level with no fresh answer left gives way to the player's own level
+
+  function question(level, rng, used) {
+    const own = levelData(level);
+    let l = used && level > 1 && rng() < BDR.data.mathProgress.review ? levelData(int(rng, 1, level - 1)) : own;
+    let rank = int(rng, 0, 2);
+    for (let tries = 0; ; tries++) {
+      // A small review level can run out within a set (easy addition has only nine non-trivial answers, and a
+      // drill at a higher level may already have used them): then the question comes from the player's own level.
+      if (l !== own && tries >= REVIEW_TRIES) { l = own; tries = 0; }
       const q = KINDS[l.kind](rng, l);
-      const list = choices(q.answer, rank, l.spread, rng, !!l.negative);
-      if (list) return Object.assign(q, { level: l.level, choices: list, labels: list.map(show), spoken: list.map(say) });
+      // Within a set (`used`, a drill or a stop): every answer different, so never the same question twice, and no
+      // trivial sums like 3 − 3 or 7 + 0. A rule is dropped only if the level runs out (easy addition has nine
+      // non-trivial answers, so a tenth question may be 1 + 0; every level has at least ten answers).
+      if (used && (used.answers.has(q.answer) && tries < 3500 || q.trivial && tries < 2000)) continue;
+      // In a set, a small answer may still fit higher up with the closest choices (2 as the highest of 0, 1, 2),
+      // and the position is drawn again for each try, so the free answer that is left can always be placed.
+      if (used && tries) rank = int(rng, 0, 2);
+      const list = choices(q.answer, rank, l.spread, rng, !!l.negative) || (used && choices(q.answer, rank, 1, rng, !!l.negative));
+      if (!list) continue;
+      if (used) used.answers.add(q.answer);
+      delete q.trivial;
+      return Object.assign(q, { level: l.level, choices: list, labels: list.map(show), spoken: list.map(say) });
     }
   }
+
+  /** A fresh record for one set of questions (a drill or a fuel stop), for question(level, rng, used). */
+  const newSet = () => ({ answers: new Set() });
 
   // ---------------------------------------------------------------- adaptive level
 
-  /** A saved progress record made safe: { level 1..10, recent: up to 10 booleans, newest last }. */
+  /** Questions a level needs before moving up: `up.days` game days of `up.of` questions each (7 × 40 = 280). */
+  const questionsToMove = () => BDR.data.mathProgress.up.days * BDR.data.mathProgress.up.of;
+
+  /** A saved progress record made safe: { level, recent: up to 40 booleans, newest last, answered: questions
+   *  answered at this level, review included (counted up to questionsToMove) }. A record with days instead of answered
+   *  is from the calendar-day rule: each day it counted becomes one game day of questions. A record with neither is
+   *  from the old ten-level ladder: its level moves to where those questions start now, with a fresh count. */
   function normalize(saved) {
-    const top = BDR.data.mathLevels.length;
-    const level = saved && Number.isInteger(saved.level) ? Math.min(Math.max(saved.level, 1), top) : 1;
-    const recent = saved && Array.isArray(saved.recent) ? saved.recent.filter((x) => typeof x === "boolean").slice(-10) : [];
-    return { level, recent };
+    const rules = BDR.data.mathProgress, top = BDR.data.mathLevels.length, cap = questionsToMove();
+    const legacy = !saved || !("answered" in saved || "days" in saved);
+    let level = saved && Number.isInteger(saved.level) ? saved.level : 1;
+    if (legacy) level = BDR.data.mathLegacyLevels[Math.min(Math.max(level, 1), 10) - 1];
+    level = Math.min(Math.max(level, 1), top);
+    if (legacy) return { level, recent: [], answered: 0 };
+    const recent = Array.isArray(saved.recent) ? saved.recent.filter((x) => typeof x === "boolean").slice(-rules.up.of) : [];
+    const count = "answered" in saved ? saved.answered : Number.isInteger(saved.days) ? saved.days * rules.up.of : 0;
+    const answered = Number.isInteger(count) ? Math.min(Math.max(count, 0), cap) : 0;
+    return { level, recent, answered };
   }
 
-  /** Record one answer. Returns the new progress; `moved` is +1, -1 or 0. Never skips a level. */
+  /** Record one answer. Returns the new progress; `moved` is +1, -1 or 0. Never skips a level. Moving up needs a
+   *  week of game days at the level (280 questions) and 32 of the last 40 right. Dropping back lands on a level
+   *  already played for its week, so climbing back needs only the right answers. */
   function record(progress, right) {
-    const rules = BDR.data.mathProgress, top = BDR.data.mathLevels.length;
+    const rules = BDR.data.mathProgress, top = BDR.data.mathLevels.length, cap = questionsToMove();
     const recent = progress.recent.concat([right]).slice(-rules.up.of);
+    const answered = Math.min(cap, (progress.answered || 0) + 1);
     const lastUp = recent.slice(-rules.up.of), lastDown = recent.slice(-rules.down.of);
-    if (lastUp.length >= rules.up.of && lastUp.filter(Boolean).length >= rules.up.right && progress.level < top) {
-      return { level: progress.level + 1, recent: [], moved: 1 };
+    if (answered >= cap && lastUp.length >= rules.up.of && lastUp.filter(Boolean).length >= rules.up.right && progress.level < top) {
+      return { level: progress.level + 1, recent: [], answered: 0, moved: 1 };
     }
     if (lastDown.filter((x) => !x).length >= rules.down.wrong && progress.level > 1) {
-      return { level: progress.level - 1, recent: [], moved: -1 };
+      return { level: progress.level - 1, recent: [], answered: cap, moved: -1 };
     }
-    return { level: progress.level, recent, moved: 0 };
+    return { level: progress.level, recent, answered, moved: 0 };
   }
 
-  BDR.quiz = { question, levelData, KINDS, show, normalize, record };
+  BDR.quiz = { question, newSet, levelData, KINDS, show, normalize, record, questionsToMove };
 })();

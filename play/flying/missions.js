@@ -9,7 +9,9 @@ window.CapeFlight.createMissions = function (game) {
   const {plane} = game.aircraft;
   const {host, informHost} = game.controls;
 
-  const baseRoute=mission==="slalom"?course.slalom.route:course.layouts[layoutIndex];
+  // The daily ring course: today's generated route over this course's terrain (dailyrings.js).
+  const dailyCourse=mission==="dailyrings"?window.CapeFlight.dailyRings.generate(game.setup.daily.day,heightAt,course):null;
+  const baseRoute=dailyCourse?dailyCourse.route:mission==="slalom"?course.slalom.route:course.layouts[layoutIndex];
   // Later courses alternate banks and heights. Keep the entry gate aligned with the departure.
   const route=school?baseRoute.map(([x,y,z],i)=>{
     const before=baseRoute[Math.max(0,i-1)],after=baseRoute[Math.min(i+1,baseRoute.length-1)];
@@ -18,14 +20,14 @@ window.CapeFlight.createMissions = function (game) {
     const weave=Math.sin(i*Math.PI*.55)*amplitude;
     return [x-dz/length*weave,y+Math.sin(i*Math.PI*.64)*amplitude*.76,z+dx/length*weave];
   }):baseRoute;
-  const spawn=mission==="slalom"?vec(...course.slalom.spawn):vec(...(course.spawn.point || []));
+  const spawn=dailyCourse?vec(...dailyCourse.spawn):mission==="slalom"?vec(...course.slalom.spawn):vec(...(course.spawn.point || []));
   const ringRadius=mission==="slalom"?15:27.5,ringTube=mission==="slalom"?.85:1.06;
-  if(course.spawn.behind){
+  if(course.spawn.behind && !dailyCourse){
     const ahead=vec(...route[1]).sub(vec(...route[0]));ahead.y=0;ahead.normalize();
     spawn.copy(vec(...route[0])).addScaledVector(ahead,-course.spawn.behind);
     spawn.y=Math.max(spawn.y,heightAt(spawn.x,spawn.z)+course.spawn.clearance);
   }
-  const initialHeading=course.faceFirst?Math.atan2(route[0][0]-spawn.x,spawn.z-route[0][2]):0;
+  const initialHeading=course.faceFirst || dailyCourse?Math.atan2(route[0][0]-spawn.x,spawn.z-route[0][2]):0;
   const ringMaterial=course.ringPaint.lit?lam:basic;
   const gates=[],ringGold=ringMaterial(course.ringPaint.gold),ringCream=ringMaterial(course.ringPaint.cream);
   for(let i=0;i<route.length;i++){
@@ -87,7 +89,7 @@ window.CapeFlight.createMissions = function (game) {
       if(host)informHost({action:"saveGhost",course:destination,run:state.bestRun});
       else game.setup.saves.saveWebsiteGhost(destination,state.bestRun);
     }
-    game.landing.endMission(record?"Personal best":"Time trial complete",time.toFixed(2)+" s · "+(record?"Your ghost is ready to race":"Best "+state.bestRun.time.toFixed(2)+" s"));
+    game.landing.endMission(record?"Personal best":"Time trial complete",time.toFixed(2)+" s · "+(record?"Your ghost is ready to race":"Best "+state.bestRun.time.toFixed(2)+" s"),record?"gold":"finished");
     if(host && course.hasLeaderboard)informHost({action:"finishedTrial",course:destination,centiseconds:Math.round(time*100)});
   }
   function openLeaderboard(){informHost({action:"leaderboard",course:destination,centiseconds:state.bestRun?Math.round(state.bestRun.time*100):0});}
@@ -100,7 +102,7 @@ window.CapeFlight.createMissions = function (game) {
   function recordMathAnswer(correct){
     const lockedBefore=Object.keys(window.CapeFlight.unlockRules).filter(id=>!game.setup.openItem(id));
     const next=BDR.quiz.record(state.math,correct);
-    state.math={level:next.level,recent:next.recent};
+    state.math={level:next.level,recent:next.recent,answered:next.answered};
     const progress=state.progress;
     progress.mathLevel=next.level;progress.highestMathLevel=Math.max(progress.highestMathLevel,next.level);
     if(correct)progress.correctTotal++;
@@ -114,13 +116,14 @@ window.CapeFlight.createMissions = function (game) {
   function clearGate(i){
    const g=gates[i];g.done=true;g.group.visible=false;state.score++;game.hud.markScore();
    if(state.score===gates.length){
-    if(mission==="slalom"){game.landing.endMission("Canyon run complete","10 gates · "+state.elapsed.toFixed(1)+" seconds downriver");return;}
+    if(mission==="slalom"){game.landing.endMission("Canyon run complete","10 gates · "+state.elapsed.toFixed(1)+" seconds downriver","finished");return;}
     if(mission==="trial"){finishTrial();return;}
+    state.ringSeconds=state.elapsed;
     game.landing.setPhase("approach"); state.pathIndex=0;
-    game.hud.status(graduation?"Expert final · fog ahead · follow the approach to "+runwayName:"10 rings cleared · follow the diamonds to "+runwayName,3);
+    game.hud.status(graduation?"Expert final · fog ahead · follow the approach to "+runwayName:"10 rings cleared · follow the compass to "+runwayName,3);
    }else game.hud.status("Ring "+String(i+1).padStart(2,"0")+" cleared");
   }
 
-  return {recordMathAnswer, route, spawn, ringRadius, ringTube, initialHeading, gates,
+  return {recordMathAnswer, dailyCourse, route, spawn, ringRadius, ringTube, initialHeading, gates,
     marks, ghost, acceptGhost, samplePose, updateGhost, finishTrial, clearGate};
 };

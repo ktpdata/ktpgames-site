@@ -14,8 +14,10 @@ window.CapeFlight.createParents = function(saves,$) {
     $("parentHeading").focus?.();
     overlay.scrollTop=0;
   }
+  let levelChanged=false;
   function dismiss(){
-    if((saved.learningMode!==false)!==originalMode && window.location?.reload){window.location.reload();return;}
+    // Learning Mode and a new math level change what the page has loaded: start it again.
+    if(((saved.learningMode!==false)!==originalMode || levelChanged) && window.location?.reload){window.location.reload();return;}
     clearSecret(); active=false; overlay.hidden=true; hud.inert=false; $("start").focus?.();
   }
   function notice(){
@@ -82,7 +84,9 @@ window.CapeFlight.createParents = function(saves,$) {
   }
   async function finish(enabled){
     await set("learningMode",enabled);await set("parentNoticeSeen",true);
-    clearSecret();submitPIN=null;recoveryOptions=null;page("parentConfirmation",enabled?"Math rings unlock new planes and courses":"Every plane and course is unlocked.");
+    clearSecret();submitPIN=null;recoveryOptions=null;page("parentConfirmation",enabled?"Math at fuel stops and in the hangar unlocks new planes and courses.":"Every plane and course is unlocked.");
+    $("confirmationBody").textContent=enabled?"":"Switch Learning Mode back on any time in Settings › Parents with your PIN.";
+    $("confirmationBody").hidden=enabled;
   }
   async function authenticate(purpose,done,cancel,info){
     info ??= await parent("pinIsSet");
@@ -122,6 +126,12 @@ window.CapeFlight.createParents = function(saves,$) {
     page("parentSettings","Settings");
     switchState("learningSwitch",saved.learningMode!==false);
     switchState("biometricSwitch",saved.biometricUnlock===true);
+    const pick=$("parentMathLevel");pick.replaceChildren();
+    for(const l of BDR.data.mathLevels){
+      const option=document.createElement("option");option.value=String(l.level);option.textContent=l.level+". "+l.name;
+      pick.appendChild(option);
+    }
+    pick.value=String(saved.mathProgress?.level ?? 1);
   }
   $("parentSettingsOpen").onclick=settings;
   $("settingsClose").onclick=()=>{dismiss();$("parentSettingsOpen").focus?.();};
@@ -138,6 +148,15 @@ window.CapeFlight.createParents = function(saves,$) {
       throw Error("Set a device passcode to use device authentication.");
     await authenticate("biometricUnlock",async()=>{
       await set("biometricUnlock",!saved.biometricUnlock);settings();
+    },settings);
+  });
+  $("setMathLevel").onclick=action(async()=>{
+    const level=Number($("parentMathLevel").value);
+    await authenticate("mathLevel",async()=>{
+      const record=await saves.set("mathLevelSet",level);
+      if(record?.mathProgress?.level!==level)throw Error("The change could not be saved. Please try again.");
+      saved.mathProgress=record.mathProgress;levelChanged=true;settings();
+      $("parentError").textContent="Math level set to "+level+". The count starts again at 0 of "+BDR.quiz.questionsToMove()+".";
     },settings);
   });
   $("keepLearning").onclick=action(()=>saved.learningMode===false?

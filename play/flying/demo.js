@@ -19,13 +19,14 @@ function skipParentNotice(){
   if(start && start.offsetParent !== null){ start.click(); return; }
   setTimeout(skipParentNotice, 250);
 }
-function hideParentSettings(){ const b=document.getElementById("parentSettingsOpen"); if(b) b.style.display="none"; }
+function hideParentSettings(){ const b=document.getElementById("parentSettingsOpen"); if(b) b.style.display="none";
+  const u=document.getElementById("unlockHint"); if(u) u.style.display="none"; } // course unlocks never happen in the demo
 function bar(){
   if(document.getElementById("ktpDemoBar")) return;
   const d=document.createElement("div"); d.id="ktpDemoBar";
   d.innerHTML='<span class="lead"><b>Free web demo</b> — one course, Cape Aidan.</span>'
    +'<span class="keys">W/S pitch · A/D bank · Space throttle · R reset · P pause</span>'
-   +'<a href="'+STORE+'">Full game: 12 courses, 4 planes, missions → KTP Games</a>';
+   +'<a href="'+STORE+'">Full game: 10 courses, 4 planes, missions → KTP Games</a>';
   document.body.appendChild(d);
   const mini=()=>d.classList.add("mini"); setTimeout(mini,9000);
   for(const ev of ["keydown","touchstart","pointerdown"]) window.addEventListener(ev,mini,{once:true,capture:true});

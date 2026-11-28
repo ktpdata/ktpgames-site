@@ -51,6 +51,12 @@ window.CapeFlight.connectControls = function (game) {
     if(state.hasMotion && now-lastSteeringTime>1500)window.capeFlight.setMotion(false);
   }
   window.capeFlight = {
+   /** The app says where it runs: "iphone", "ipad" or "mac". On an iPad the setup screen offers tilt steering. */
+   setDevice(kind) {
+     document.body.dataset.device = kind;
+     $("tiltSteering").hidden = kind !== "ipad";
+     if (kind === "ipad") informHost("tiltSteering:" + ($("tiltSteering").value === "tilt" ? "on" : "off"));
+   },
    restoreGhost(course,run){if(game.missions.ghost && destination===course){game.missions.acceptGhost(run);game.hud.renderHud();}},
    leaderboardStatus(message){$("boardStatus").hidden=!message;$("boardStatus").textContent=message;},
    steer(pitchInput, bankInput) {
@@ -66,7 +72,7 @@ window.CapeFlight.connectControls = function (game) {
      if(state.hasMotion)lastSteeringTime=window.performance.now();
      state.tiltPitch = 0; state.tiltBank = 0;
      document.body.classList.toggle("fallback", !state.hasMotion);
-     $("gripHint").textContent = state.hasMotion ? "Hold your phone comfortably to set level." : (window.matchMedia("(pointer: coarse)").matches?"Use the arrow buttons to steer.":"W/S pitch · A/D roll · Shift adds power.");
+     $("gripHint").textContent = state.hasMotion ? "Hold the phone level, tipped back a little, to fly straight." : (window.matchMedia("(pointer: coarse)").matches?"Use the arrow buttons to steer.":"W/S pitch · A/D roll · Shift adds power.");
    },
    setActive(active) {
      state.sceneActive = !!active;

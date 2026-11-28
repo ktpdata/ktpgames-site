@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#173b37"><title>Brain Drain Flying · Cape Aidan</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="/play/demo.css">
-<link rel="canonical" href="https://ktpdata.com/play/flying/">
-</head><body>
+ <link rel="canonical" href="https://ktpdata.com/play/flying/">
+ </head><body>
 <main id="scene" aria-label="Three-dimensional flight over Cape Aidan"></main>
 <div id="hud" inert>
 <header class="header"><svg class="badge" aria-hidden="true" viewBox="0 0 64 64"><path fill="#174039" d="M32 2 59 14v22c0 12-13 20-27 27C18 56 5 48 5 36V14z"/><path fill="none" stroke="#ddd8a8" stroke-width="1.5" d="M32 7 54 17v18c0 10-10 17-22 23-12-6-22-13-22-23V17z"/><circle cx="41" cy="22" r="5" fill="#ffce6f"/><path fill="#f8ecca" d="m11 41 17-23 12 18 5-7 10 14H11zm16-16-5 8 5-2 4 2z" fill-rule="evenodd"/><path d="M19 45q7-3 13 0t13 0M23 49q5-2 10 0t7 0" fill="none" stroke="#d7c998" stroke-width="2"/></svg><div><h1 id="flightName">Cape Aidan</h1><div class="over" id="flightRegion">Brain Drain Flying · Island</div></div></header>
@@ -29,17 +29,18 @@
 </div>
 <div class="launch" id="launch"><div class="level-row setup-pickers"><label for="destination">Course</label><select id="destination"></select></div>
 <div class="level-row setup-pickers" id="layoutRow" hidden><label for="layout">Layout</label><select id="layout"></select></div>
-<div class="level-row setup-pickers"><label for="aircraft">Aircraft</label><select id="aircraft"></select></div><div class="level-row setup-pickers"><label for="mission">Mission</label><select id="mission">
-<option value="school">Flight school</option><option value="classic">Ring course</option><option value="fog">Fog landing</option><option value="daily">Daily landing</option><option value="delivery">Bush deliveries</option><option value="trial">Ghost time trial</option><option value="slalom">Canyon run</option></select></div>
+<div class="level-row setup-pickers with-start"><label for="aircraft">Aircraft</label><select id="aircraft"></select><select id="startFrom" aria-label="Where the flight starts"><option value="runway">Runway start</option><option value="air">Air start</option></select></div><div class="level-row setup-pickers"><label for="mission">Mission</label><select id="mission">
+<option value="school">Flight school</option><option value="classic">Ring course</option><option value="fog">Fog landing</option><option value="daily">Daily landing</option><option value="dailyrings">Daily ring course</option><option value="delivery">Bush deliveries</option><option value="trial">Ghost time trial</option><option value="slalom">Canyon run</option></select></div>
 <div class="level-row" id="dispatch" hidden>
 <label for="cargo">Load</label><select id="cargo"><option value="65">Mail · 65 kg</option><option value="150">Food · 150 kg</option><option value="235">Tools · 235 kg</option></select>
 <label for="fuel">Fuel</label><select id="fuel"><option value="2">2 gal</option><option value="1">1 gal</option><option value="4">4 gal</option></select>
 <button id="reverseRoute" class="reverse" aria-label="Reverse delivery route">⇄</button></div>
-<div class="level-row"><label for="handling">Flight</label>
+<div class="level-row compact"><label for="handling">Flight</label>
 <select id="handling" aria-label="Flight model"><option value="arcade">Arcade</option><option value="sim">Simulator</option></select>
-<label for="difficulty">Difficulty</label><select id="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></div><small id="unlockHint" role="status" aria-live="polite" hidden></small><small id="aircraftHint" role="status" aria-live="polite" hidden></small><small id="levelHint"></small><small id="landingBest" hidden></small><small id="loopHint" hidden></small><small id="gripHint">Hold your phone comfortably to set level.</small><div class="launch-actions"><button class="primary" id="start">Start flight <span class="key">↵</span></button><button id="leaderboard" class="secondary" hidden>Game Center</button><button id="parentSettingsOpen" class="secondary" aria-label="Settings, Parents">Settings</button><button id="practice" class="secondary">Practice landing</button></div></div>
+<select id="flightHelp" aria-label="Flight help, Arcade only"><option value="on">Help on</option><option value="off">Help off</option></select>
+<label for="difficulty">Difficulty</label><select id="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select><select id="tiltSteering" aria-label="Steering on iPad" hidden><option value="screen">On-screen steering</option><option value="tilt">Tilt steering</option></select></div><small id="unlockHint" role="status" aria-live="polite" hidden></small><small id="aircraftHint" role="status" aria-live="polite" hidden></small><small id="levelHint"></small><small id="landingBest" hidden></small><small id="loopHint" hidden></small><small id="gripHint">Hold the phone level, tipped back a little, to fly straight.</small><div class="launch-actions"><button class="primary" id="start">Start flight <span class="key">↵</span></button><button id="leaderboard" class="secondary" hidden>Game Center</button><button id="hangarOpen" class="secondary">Hangar</button><button id="parentSettingsOpen" class="secondary" aria-label="Settings, Parents">Settings</button><button id="practice" class="secondary">Practice landing</button></div></div>
 <button id="brake" aria-label="Hold wheel brakes">Brake</button><div id="approachGuide" hidden></div>
-<output id="boardStatus" aria-live="polite" hidden></output><div id="arrow" class="arrow" hidden></div><div id="toast" class="toast" role="status" hidden></div><section id="fuelStop" class="panel fuel" hidden aria-labelledby="fuelTaskName"><ol class="fuel-tasks"><li id="fuelTask-fuel">Fuel</li><li id="fuelTask-oil">Oil</li><li id="fuelTask-tyres">Tyres</li><li id="fuelTask-check">Final check</li></ol><h2 id="fuelTaskName"></h2><p id="fuelQuestion" class="fuel-question"></p><div class="fuel-answers"><button id="fuelA0" class="fuel-answer"></button><button id="fuelA1" class="fuel-answer"></button><button id="fuelA2" class="fuel-answer"></button></div><p id="fuelResult" class="fuel-result" role="status" aria-live="polite"></p><p class="fuel-clock"><span>Stop time</span> <strong id="fuelClock">0:00.000</strong></p></section><section class="panel" id="panel" hidden><h2 id="panelTitle"></h2><p id="panelMsg"></p><button class="primary" id="panelAction"></button><button id="resultBoard" class="secondary" hidden>Game Center</button><button class="secondary" id="newFlight" hidden>Flight setup</button></section>
+<output id="boardStatus" aria-live="polite" hidden></output><div id="arrow" class="arrow" hidden></div><div id="toast" class="toast" role="status" hidden></div><section id="hangar" class="panel hangar" hidden aria-labelledby="hangarTitle"><div id="hangarMain"><h2 id="hangarTitle"></h2><p class="hangar-line"><strong id="hangarCredits"></strong> · <span id="hangarMath"></span></p><p class="hangar-note">One upgrade a day. Upgrades count everywhere except the time trial and the daily challenge, which stay stock.</p><div class="upgrade-row"><span class="upgrade-name">Engine</span><span class="upgrade-bar" id="bar-engine" role="img"><i id="bar-engine-0"></i><i id="bar-engine-1"></i><i id="bar-engine-2"></i></span><button id="buy-engine" class="secondary upgrade-buy"></button></div><div class="upgrade-row"><span class="upgrade-name">Propeller</span><span class="upgrade-bar" id="bar-propeller" role="img"><i id="bar-propeller-0"></i><i id="bar-propeller-1"></i><i id="bar-propeller-2"></i></span><button id="buy-propeller" class="secondary upgrade-buy"></button></div><div class="upgrade-row"><span class="upgrade-name">Controls</span><span class="upgrade-bar" id="bar-controls" role="img"><i id="bar-controls-0"></i><i id="bar-controls-1"></i><i id="bar-controls-2"></i></span><button id="buy-controls" class="secondary upgrade-buy"></button></div><div class="upgrade-row"><span class="upgrade-name">Gear</span><span class="upgrade-bar" id="bar-gear" role="img"><i id="bar-gear-0"></i><i id="bar-gear-1"></i><i id="bar-gear-2"></i></span><button id="buy-gear" class="secondary upgrade-buy"></button></div><p id="hangarNote" class="hangar-note" role="status"></p><div class="hangar-actions"><button id="drillStart" class="primary">Drill: 10 questions</button><button id="hangarBack" class="secondary">Back</button></div></div><div id="drill" hidden><h2 id="drillCount"></h2><p id="drillQuestion" class="fuel-question"></p><div class="fuel-answers"><button id="drillA0" class="fuel-answer"></button><button id="drillA1" class="fuel-answer"></button><button id="drillA2" class="fuel-answer"></button></div><p id="drillResult" class="fuel-result" role="status" aria-live="polite"></p><button id="drillNext" class="primary" hidden></button></div></section><section id="fuelStop" class="panel fuel" hidden aria-labelledby="fuelTaskName"><ol class="fuel-tasks"><li id="fuelTask-fuel">Fuel</li><li id="fuelTask-oil">Oil</li><li id="fuelTask-tyres">Tyres</li><li id="fuelTask-check">Final check</li></ol><h2 id="fuelTaskName"></h2><p id="fuelQuestion" class="fuel-question"></p><div class="fuel-answers"><button id="fuelA0" class="fuel-answer"></button><button id="fuelA1" class="fuel-answer"></button><button id="fuelA2" class="fuel-answer"></button></div><p id="fuelResult" class="fuel-result" role="status" aria-live="polite"></p><p class="fuel-clock"><span>Stop time</span> <strong id="fuelClock">0:00.000</strong></p></section><section class="panel" id="panel" hidden><h2 id="panelTitle"></h2><p id="panelMsg"></p><button class="primary" id="panelAction"></button><button id="resultBoard" class="secondary" hidden>Game Center</button><button class="secondary" id="newFlight" hidden>Flight setup</button></section>
 </div>
 <section id="parents" role="dialog" aria-modal="true" aria-labelledby="parentHeading">
   <aside class="parentBrand" aria-hidden="true"><small>KTP GAMES</small><strong>Brain Drain<br>Flying</strong>
@@ -51,14 +52,15 @@
     <div id="parentSettings" hidden>
       <button id="settingsClose" aria-label="Close settings">×</button>
       <div class="parentLabel">Parents</div>
-      <div class="parentRow"><div><b id="learningName">Learning Mode</b><p id="learningExplanation">On: planes and courses unlock by answering math in Answer Rings. Off: everything is unlocked. Needs the parent PIN to change.</p></div><button id="learningSwitch" role="switch" aria-labelledby="learningName" aria-describedby="learningExplanation"></button></div>
+      <div class="parentRow"><div><b id="learningName">Learning Mode</b><p id="learningExplanation">On: planes and courses unlock by answering math at fuel stops and in the hangar. Off: everything is unlocked. Needs the parent PIN to change.</p></div><button id="learningSwitch" role="switch" aria-labelledby="learningName" aria-describedby="learningExplanation"></button></div>
       <div class="parentRow"><div><b>Parent PIN</b><p>Forgot it? Answer the reset question you chose when you set the PIN.</p></div><button id="changePIN">Change PIN</button></div>
       <div class="parentRow"><div><b id="biometricName">Unlock with Face ID or Touch ID</b><p id="biometricWarning">Only turn this on if this is your device. On your child's phone, Face ID recognizes your child.</p></div><button id="biometricSwitch" role="switch" aria-labelledby="biometricName" aria-describedby="biometricWarning"></button></div>
+      <div class="parentRow"><div><b id="mathLevelName">Math level</b><p id="mathLevelExplanation">Move your pilot to any level, for example back a level for more practice. The count starts again: 280 questions at the new level. Planes already earned stay. Needs the parent PIN.</p></div><div class="parentPick"><select id="parentMathLevel" aria-labelledby="mathLevelName" aria-describedby="mathLevelExplanation"></select><button id="setMathLevel">Set level</button></div></div>
       <div class="parentRow"><b>Show the parent notice again</b><button id="showNotice">Show notice</button></div>
     </div>
     <div id="parentNotice">
-      <p>Your pilot starts with the trainer plane and the first course. Every new plane and course unlocks by answering math questions correctly in Answer Rings, and the questions get harder as your pilot improves.</p>
-      <p>Teenager or adult flying? Turn Learning Mode off to unlock everything now. Answer Rings stay available as a game mode.</p>
+      <p id="noticeBody">Your pilot starts with the trainer plane and the first course. New planes and courses unlock by answering math questions at fuel stops and in the hangar, and the questions get harder as your pilot improves.</p>
+      <p id="noticeOlder">Teenager or adult flying? Turn Learning Mode off to unlock every plane and course now.</p>
       <div class="parentActions"><button id="keepLearning" class="parentPrimary">Keep Learning Mode on</button><button id="olderPilot">Turn off for an older pilot</button></div>
       <small>You can change this any time in Settings › Parents, protected by a parent PIN.</small>
     </div>
@@ -74,7 +76,7 @@
       <label for="parentAnswer">Your answer</label><input id="parentAnswer" type="password" autocomplete="off" maxlength="512">
       <div class="parentActions"><button id="recoveryCancel">Cancel</button><button id="recoverySave" class="parentPrimary">Save</button></div>
     </div>
-    <div id="parentConfirmation" hidden><button id="parentStart" class="parentPrimary">Start flying</button></div>
+    <div id="parentConfirmation" hidden><p id="confirmationBody"></p><button id="parentStart" class="parentPrimary">Start flying</button></div>
     <p id="parentError" role="alert"></p>
   </article>
 </section>
@@ -86,18 +88,23 @@
 <script src="game/quiz.js"></script>
 <script src="data/fuel.js"></script>
 <script src="game/fuelstop.js"></script>
+<script src="data/upgrades.js"></script>
+<script src="game/garage.js"></script>
+<script src="game/hangarview.js"></script>
 <script src="unlocks.js"></script>
 <script src="saves.js"></script>
 <script src="scene.js"></script>
 <script src="terrain.js"></script>
 <script src="aircraft.js"></script>
 <script src="bridge.js"></script>
+<script src="dailyrings.js"></script>
 <script src="missions.js"></script>
 <script src="landing.js"></script>
 <script src="fuelstrip.js"></script>
+<script src="hangar.js"></script>
+<script src="flighthelp.js"></script>
 <script src="physics.js"></script>
 <script src="effects.js"></script>
 <script src="hud.js"></script>
 <script src="parents.js"></script>
-<script src="main.js"></script>
-<script src="demo.js" defer></script></body></html>
+<script src="main.js"></script><script src="demo.js" defer></script></body></html>

@@ -230,4 +230,7 @@ const courses = {
 };
 window.CapeFlight = window.CapeFlight || {};
 window.CapeFlight.courses = courses;
+// The daily ring course builds a new landscape each day from the same parts (dailyrings.js).
+window.CapeFlight.landscape = landscape;
+window.CapeFlight.homeStrip = homeStrip;
 })();

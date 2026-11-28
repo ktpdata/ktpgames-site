@@ -16,6 +16,6 @@
     taxi: { speed: 5, accel: 2, turnRate: 0.7, arrive: 0.6 },
     pumpOffset: 16,      // metres beyond the strip edge where the pump stands
     // Missions that never use the fuel strip, so times and scores compare.
-    never: ["trial", "daily"],
+    never: ["trial", "daily", "dailyrings"],
   };
 })();

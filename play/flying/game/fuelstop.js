@@ -44,8 +44,9 @@
       /** Start a stop. opts: { level: number or () => number (read for each question), seed, done(summary) }. */
       start(opts) {
         const level = typeof opts.level === "function" ? opts.level : () => opts.level || 1;
-        stop = { index: 0, results: [], wait: 0, time: 0, penalty: 0, rng: BDR.rng(opts.seed || 1), level, done: opts.done };
-        stop.question = BDR.quiz.question(stop.level(), stop.rng);
+        stop = { index: 0, results: [], wait: 0, time: 0, penalty: 0, rng: BDR.rng(opts.seed || 1), level, done: opts.done,
+          used: BDR.quiz.newSet() };
+        stop.question = BDR.quiz.question(stop.level(), stop.rng, stop.used);
         doc.body.classList.add("fueling");
         panel.hidden = false;
         render();
@@ -79,7 +80,7 @@
         stop.wait = 0;
         stop.index++;
         if (stop.index < BDR.data.fuel.tasks.length) {
-          stop.question = BDR.quiz.question(stop.level(), stop.rng);
+          stop.question = BDR.quiz.question(stop.level(), stop.rng, stop.used);
           render();
           return;
         }
