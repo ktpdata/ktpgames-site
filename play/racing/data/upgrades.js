@@ -12,8 +12,9 @@
     ],
     steps: 3,
     costs: [20, 45, 80],     // credits for step 1, 2 and 3
-    mathLevel: [1, 3, 6],    // minimum math level for step 1, 2 and 3
-    modes: ["race", "rally"], // upgrades apply only here; time trial and the daily lap stay stock so times compare
+    mathLevel: [1, 3, 17],   // minimum math level for step 1, 2 and 3 (Arthur 2026-11-24: step 2 after about two weeks)
+    // Upgrades count everywhere except time trial and the two daily modes, which stay stock so times compare.
+    modes: ["school", "race", "rally"],
   };
   // Credits: by finishing place in a race (1st first), and per right answer in a garage drill.
   BDR.data.credits = { race: [12, 9, 7, 5, 4, 3], drillQuestions: 10, perRightAnswer: 1, max: 99999 };

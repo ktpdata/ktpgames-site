@@ -77,7 +77,12 @@ body.fallback[data-mode="driving"] .steer-buttons { display: flex }
 .pedals-left { position: absolute; left: var(--left); bottom: var(--bottom) }
 #brake { width: 84px; height: 84px; border-color: var(--bad) }
 #throttle { width: 84px; height: 84px; border-color: var(--good) }
-body:not([data-mode="driving"]) .pedals-right, body:not([data-mode="driving"]) .pedals-left { display: none }
+/* A lifted pedal group being dragged to a new spot: a steady outline, no animation. */
+.pedals-left.moving, .pedals-right.moving { outline: 3px dashed var(--accent); outline-offset: 6px; border-radius: 16px }
+body:not([data-mode="driving"]):not([data-mode="paused"]) .pedals-right, body:not([data-mode="driving"]):not([data-mode="paused"]) .pedals-left { display: none }
+body[data-mode="paused"] .pedal { opacity: .8 }
+#pedalHint { display: none; margin: -6px 0 12px; font-size: .8rem; color: var(--muted) }
+body[data-mode="paused"] #pedalHint { display: block }
 body.autogas .speedo { left: var(--left) }
 
 .timing { position: absolute; left: var(--left); top: var(--top); padding: 7px 12px 8px; min-width: 150px }
@@ -140,6 +145,26 @@ body[data-mode="garage"] .pedals-right, body[data-mode="garage"] .steer-buttons 
 .upgrade-bar i[data-on="1"] { background: var(--accent); border-color: var(--accent) }
 .upgrade-buy { min-width: 9.5em }
 .upgrade-buy:disabled { color: var(--muted) }
+/* Parent Settings: a centred panel over the scene; nothing behind it can be driven. */
+.parents { position: absolute; left: 50%; top: var(--top); bottom: var(--bottom); transform: translateX(-50%); width: min(560px, calc(100vw - var(--left) - var(--right)));
+  padding: 12px 16px; overflow-y: auto; text-align: left; display: none }
+body[data-mode="parents"] .parents { display: block }
+body[data-mode="parents"] .setup, body[data-mode="parents"] .tools, body[data-mode="parents"] .timing, body[data-mode="parents"] .map,
+body[data-mode="parents"] .speedo, body[data-mode="parents"] #steerMeter, body[data-mode="parents"] .pedals-left,
+body[data-mode="parents"] .pedals-right, body[data-mode="parents"] .steer-buttons { display: none }
+.parents h2 { margin: 0 0 8px; font-size: 1.15rem }
+.parent-label { margin: 0; color: var(--accent); font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em }
+.parent-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line) }
+.parent-row p, .parent-note { margin: 2px 0 0; color: var(--muted); font-size: .8rem }
+.parent-pick { display: flex; gap: 6px; align-items: center }
+.parent-pick select { min-height: 44px; max-width: 14em; font: inherit }
+.parent-error { min-height: 1em; margin: 6px 0 0; color: var(--bad); font-weight: 700 }
+.pin-count { margin: 6px 0; font-size: 1.6rem; letter-spacing: .3em; text-align: center }
+.pin-keys { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)); gap: 6px; max-width: 320px; margin: 0 auto 8px }
+.pin-keys button { min-height: 44px; font-size: 1.1rem; font-weight: 700 }
+.pin-keys button:nth-child(10) { font-size: .8rem }
+#parentRecovery label { display: block; margin: 6px 0 2px; font-weight: 700 }
+#parentRecovery select, #parentRecovery input { width: 100%; min-height: 44px; font: inherit }
 #drill { text-align: center }
 #drill .pit-answers { margin-bottom: 4px }
 #drillNext { margin-top: 6px }

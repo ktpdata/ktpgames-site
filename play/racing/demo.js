@@ -15,5 +15,7 @@ function bar(){
   const mini=()=>d.classList.add("mini"); setTimeout(mini,9000);
   for(const ev of ["keydown","touchstart","pointerdown"]) window.addEventListener(ev,mini,{once:true,capture:true});
 }
-if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",bar); else bar();
+function hideParents(){ const b=document.getElementById("parentsOpen"); if(b) b.style.display="none"; } // parent PIN needs the native app
+const run=()=>{ bar(); hideParents(); };
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",run); else run();
 })();

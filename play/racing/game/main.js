@@ -24,6 +24,7 @@
     const reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const input = BDR.createInput();
     BDR.bindControls(input, doc);
+    const pedals = BDR.createPedalMover(doc, input);
 
     // Renderer and an empty scene.
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -45,34 +46,47 @@
     resize();
 
     // App state.
-    const app = (BDR.app = { mode: "setup", active: true, input, scene, camera, renderer, reduceMotion, time: 0, THREE, doc, lights });
+    const app = (BDR.app = { mode: "setup", active: true, input, scene, camera, renderer, reduceMotion, time: 0, THREE, doc, lights, pedals });
     body.dataset.mode = app.mode;
     const hud = (app.hud = BDR.createHud(doc));
     const chase = (app.chase = BDR.createChase(camera, reduceMotion));
     app.pitStop = BDR.createPitStop(doc);
-    app.progress = { school: 0 };
+    app.progress = { school: 0, bests: {}, freedom: 0 };
     app.math = BDR.quiz.normalize(null);
+    // The highest math level reached: the native store raises it from mathProgress; the page keeps the same here.
+    app.highestMathLevel = 1;
+    // Learning Mode (a parent setting, on unless a parent turns it off): upgrade steps open with the math level.
+    app.learningMode = true;
+    // Daily race results by day (game/dailyrace.js), saved through the native store.
+    app.dailyRaces = {};
     // Garage: credits and per-car upgrades, saved through the native store.
-    app.garage = { credits: 0, upgrades: BDR.garage.normalize(null) };
+    // One upgrade a day (the native store enforces it too), so the garage lasts: lastUpgradeDay is a BDR.dayKey.
+    app.garage = { credits: 0, upgrades: BDR.garage.normalize(null), lastUpgradeDay: "",
+      get upgradedToday() { return !!BDR.today && this.lastUpgradeDay === BDR.dayKey(BDR.today()); } };
     app.earn = function (n) {
       if (!n) return;
       app.garage.credits = Math.min(BDR.data.credits.max, app.garage.credits + n);
       BDR.store.set("credits", app.garage.credits);
     };
-    /** Buy the next step of a part for a car. Refused (false) without enough credits or math level. */
+    /** Buy the next step of a part for a car. Refused (false) without enough credits or math level, or when
+     *  today's upgrade is already bought. */
     app.buyUpgrade = function (carId, partId) {
-      const done = BDR.garage.buy(app.garage.upgrades[carId], partId, app.garage.credits, app.math.level);
+      if (app.garage.upgradedToday) return false;
+      const done = BDR.garage.buy(app.garage.upgrades[carId], partId, app.garage.credits, BDR.garage.unlockLevel(app));
       if (!done) return false;
       app.garage.credits = done.credits;
       app.garage.upgrades[carId] = done.owned;
-      BDR.store.set("upgrades", { [carId]: done.owned });
-      BDR.store.set("credits", app.garage.credits);
+      if (BDR.today) app.garage.lastUpgradeDay = BDR.dayKey(BDR.today());
+      // Credits are spent only once the store has taken the upgrade (it refuses a second one the same day).
+      const credits = app.garage.credits;
+      BDR.store.set("upgrades", { [carId]: done.owned }).then((stored) => stored && BDR.store.set("credits", credits));
       return true;
     };
     /** Record one math answer, save the player's level, and tell the setup screen if it moved. */
     app.answered = function (right) {
       app.math = BDR.quiz.record(app.math, right);
-      BDR.store.set("mathProgress", { level: app.math.level, recent: app.math.recent });
+      app.highestMathLevel = Math.max(app.highestMathLevel, app.math.level);
+      BDR.store.set("mathProgress", { level: app.math.level, recent: app.math.recent, answered: app.math.answered });
       if (app.math.moved) {
         BDR.emit("mathLevel", app.math.level, app.math.moved);
         setup.fill();
@@ -116,9 +130,11 @@
     });
     const setup = (app.setup = BDR.setup.createSetup(app, doc, applyChoice));
     app.garageView = BDR.createGarageView(app, doc);
+    app.parents = BDR.createParents(app, doc);
     applyChoice();
     setup.fill();
-    app.ready = setup.restore();
+    // Saved state first; then, on a first launch, the parent notice (game/parents.js).
+    app.ready = setup.restore().then(() => app.parents.start());
 
     BDR.on("split", (index, ms, delta) => {
       const text = BDR.t("splitN", { n: index, time: BDR.math.formatTime(ms) });
@@ -126,7 +142,7 @@
     });
     BDR.on("stageDone", (record, previous) => {
       const time = BDR.math.formatTime(record.ms);
-      const message = !record.valid ? BDR.t(record.cut ? "cutLap" : "missedCheckpoint")
+      const message = !record.valid ? BDR.t("missedCheckpoint")
         : previous === null ? BDR.t("stageTime", { time }) : BDR.t("stageTimeVs", { time, gap: BDR.math.formatGap(record.ms - previous) });
       app.finish(BDR.t("stageDone"), message);
     });
@@ -134,7 +150,6 @@
     BDR.on("lap", (record, t) => {
       if (app.run.rules && app.run.rules.splits) return;
       if (record.missed) hud.toast(BDR.t("missedCheckpoint"));
-      else if (record.cut) hud.toast(BDR.t("cutLap"));
       else if (t.best === record.ms) hud.toast(BDR.t("newBest", { time: BDR.math.formatTime(record.ms) }));
       else hud.toast(BDR.t("lapDone", { time: BDR.math.formatTime(record.ms) }));
     });
@@ -170,24 +185,38 @@
     $("overlayNext").addEventListener("click", () => nextAction && nextAction());
 
     BDR.on("raceStart", () => hud.toast(BDR.t("go")));
+    BDR.on("pedalLift", () => hud.toast(BDR.t("pedalLift")));
+    BDR.on("pedalsMoved", () => setup.fill());
+    $("resetPedals").addEventListener("click", () => pedals.reset());
     // A crash ends whatever run is going: no flash, no shake, just the result panel.
     BDR.on("crash", (kind) => app.finish(BDR.t("crashed"), BDR.t("crash." + kind)));
     BDR.on("native:leaderboardStatus", (m) => m.message && hud.toast(m.message));
     BDR.on("raceFinished", (place, field, info) => {
-      const key = app.session.trackId + "/" + app.session.layoutId;
-      BDR.store.set("raceWins", { [key]: place });
       const penalty = (info && info.penalty) || 0;
-      const time = BDR.math.formatTime((app.time - app.run.race.state.startTime + penalty) * 1000);
+      const ms = (app.time - app.run.race.state.startTime + penalty) * 1000;
+      const time = BDR.math.formatTime(ms);
       const earned = BDR.garage.raceCredits(place);
       app.earn(earned);
-      const message = BDR.t("raceResult", { place, field, time }) + (penalty ? "\n" + BDR.t("missedPit", { s: penalty }) : "") +
+      let message = BDR.t("raceResult", { place, field, time }) + (penalty ? "\n" + BDR.t("missedPit", { s: penalty }) : "") +
         (earned ? "\n" + BDR.t("raceCredits", { n: earned }) : "");
+      if (app.run.rules.generated) message += "\n" + recordDailyRace(place, ms).join("\n");
+      else BDR.store.set("raceWins", { [app.session.trackId + "/" + app.session.layoutId]: place });
       app.finish(BDR.t(place === 1 ? "raceWon" : "raceDone"), message);
     });
+    /** Save today's daily race result; returns the streak and trend lines for the result panel. */
+    function recordDailyRace(place, ms) {
+      const day = BDR.dayKey(BDR.today()), track = app.session.track;
+      const lapMs = app.session.timer.state.laps.map((l) => l.ms).filter((x) => x > 0);
+      const speed = lapMs.length ? track.length / (Math.min(...lapMs) / 1000) : 0;
+      const entry = BDR.dailyRace.record(app.dailyRaces[day], { place, ms: Math.round(ms), speed: Math.round(speed * 100) / 100 });
+      app.dailyRaces = BDR.dailyRace.withEntry(app.dailyRaces, day, entry);
+      BDR.store.set("dailyRaces", { [day]: entry });
+      return BDR.dailyRace.summary(app.dailyRaces, day);
+    }
     // Pit row: the stop's questions use the player's math level (from the save store, level 1 until then).
     BDR.on("pitAhead", (side) => hud.toast(BDR.t("pitAhead", { side: BDR.t("side." + side) })));
     BDR.on("pitIn", () => hud.toast(BDR.t("pitLane")));
-    BDR.on("pitBox", (stop) => app.pitStop.start({ level: () => app.math.level, seed: stop.seed, done: stop.done }));
+    BDR.on("pitBox", (stop) => app.pitStop.start({ level: () => app.math.level, seed: BDR.hash(stop.seed + "/" + Math.floor(app.wallMs || 0)), done: stop.done }));
     // Every answer moves the adaptive math level, which is saved per player.
     BDR.on("pitAnswer", (right) => app.answered(right));
     BDR.on("pitOut", (summary) => hud.toast(summary ? BDR.t("pitSummary", { time: BDR.math.formatTime(summary.time * 1000), right: summary.right, total: summary.total }) : BDR.t("pitOut")));
@@ -195,17 +224,20 @@
     BDR.on("lessonResult", (lesson, verdict) => {
       const index = BDR.data.lessons.indexOf(lesson);
       const nextLesson = BDR.data.lessons[index + 1];
-      if (verdict.pass && index + 1 === app.progress.school + 1) {
+      if (index + 1 === app.progress.school + 1) {
         app.progress.school = index + 1;
         BDR.store.set("schoolCleared", index + 1);
+        setup.updateDriver();
       }
-      const next = verdict.pass && nextLesson ? { label: BDR.t("nextLesson"), run: () => {
+      const next = nextLesson ? { label: BDR.t("nextLesson"), run: () => {
         setup.change("track", nextLesson.track);
         prepareRun();
         drive();
       } } : null;
-      const message = verdict.pass && !nextLesson ? BDR.t("schoolComplete") : BDR.t(verdict.reason);
-      app.finish(BDR.t(verdict.pass ? "lessonPassed" : "lessonFailed"), message, next);
+      // Lessons are never failed: well driven, plus a tip for next time when there is one.
+      const message = (nextLesson ? BDR.t(verdict.reason) : BDR.t("schoolComplete")) +
+        (verdict.tip ? "\n" + BDR.t("schoolTip", { tip: BDR.t(verdict.tip) }) : "");
+      app.finish(BDR.t("lessonPassed"), message, next);
       setup.fill();
     });
     function drive() {
@@ -249,13 +281,18 @@
       app.time += dt;
       const { car, track } = app.session;
       if (!app.run.frozen()) {
-        BDR.physics.step(car, app.run.controls(input.state), track, dt, { model: app.run.model(), gripMargin: app.session.gripMargin });
+        const model = app.run.model();
+        // Steering help is for Arcade: the simulator's own tyre physics fight it.
+        const aids = { track: app.choice.steerHelp && model === "arcade" ? track : null, road: track, freedom: app.progress.freedom, minSpeed: !(app.run.race && app.run.race.inPit) };
+        const controls = BDR.physics.playerControls(car, app.run.controls(input.state), model, aids);
+        BDR.physics.step(car, controls, track, dt, { model, gripMargin: app.session.gripMargin });
         car.distance = (car.distance || 0) + car.speed * dt;
       }
       app.run.step(app.time, dt);
       app.pitStop.step(dt);
     }
     function frame(ts) {
+      app.wallMs = ts; // real time since the page opened: mixed into question seeds so every stop is different
       const seconds = ts / 1000;
       const dt = last === null ? 0 : Math.min(Math.max(seconds - last, 0), MAX_FRAME);
       last = seconds;

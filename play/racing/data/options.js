@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   BDR.data = BDR.data || {};
-  BDR.data.modes = ["school", "trial", "daily", "race", "rally"];
+  BDR.data.modes = ["school", "trial", "daily", "dailyRace", "race", "rally"];
   BDR.data.models = ["arcade", "sim"];
   BDR.data.sensitivities = [0, 1, 2]; // 0 is the gentlest, and the default
 

@@ -1,17 +1,16 @@
-// Lap timing: start line, ten checkpoints crossed in order, and the corner-cut rule.
+// Lap timing: start line and ten checkpoints crossed in order. Leaving the road never cancels a lap: the grass
+// is slower anyway, and the checkpoints stop a shortcut across the infield.
 (function () {
   "use strict";
   const CHECKPOINTS = 10;
 
-  /**
-   * options.limitMargin: metres past the road edge allowed before all four wheels count as off.
-   */
+  /** options.quiet: no events (computer cars). */
   function createLapTimer(track, options) {
-    const opts = Object.assign({ limitMargin: 1.2 }, options || {});
+    const opts = options || {};
     const L = track.length;
     const t = {
       started: false, startTime: 0, lap: 0, laps: [], best: null, current: 0,
-      next: 1, cut: false, awaitLine: false, finished: false, splits: [], lastSplit: null, prev: null, backward: false,
+      next: 1, awaitLine: false, finished: false, splits: [], lastSplit: null, prev: null, backward: false,
     };
 
     /** Distance travelled from the start line, 0..L. */
@@ -22,26 +21,18 @@
       t.startTime = time;
       t.lap += 1;
       t.next = 1;
-      t.cut = false;
       t.splits = [];
       if (!opts.quiet) BDR.emit("lapStart", t);
     }
 
     function finishLap(time) {
       const ms = Math.round((time - t.startTime) * 1000);
-      const valid = t.next === CHECKPOINTS && !t.cut;
-      const record = { lap: t.lap, ms, valid, missed: t.next !== CHECKPOINTS, cut: t.cut, splits: t.splits.slice() };
+      const valid = t.next === CHECKPOINTS;
+      const record = { lap: t.lap, ms, valid, missed: t.next !== CHECKPOINTS, splits: t.splits.slice() };
       t.laps.push(record);
       if (valid && (t.best === null || ms < t.best)) t.best = ms;
       if (!opts.quiet) BDR.emit("lap", record, t);
       return record;
-    }
-
-    /** The car is off when all four wheels are past the road edge by more than the allowed margin. */
-    function isOff(car) {
-      const p = car.trackSample || track.sampleAt(car.s);
-      if (car.inPit) return false; // the pit lane is not a corner cut
-      return Math.abs(car.offset) - car.spec.size.width / 2 > p.w / 2 + opts.limitMargin;
     }
 
     return {
@@ -64,10 +55,6 @@
         t.prev = d;
         if (t.finished) return null;
         let event = null;
-        if (t.started && isOff(car) && !t.cut) {
-          t.cut = true;
-          if (!opts.quiet) BDR.emit("cut", t);
-        }
         const jump = d - prev;
         if (track.closed && Math.abs(jump) > L / 2) {
           if (jump < 0) {

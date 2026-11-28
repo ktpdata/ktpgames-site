@@ -20,19 +20,21 @@
       const owned = app.garage.upgrades[app.choice.car];
       $("garageTitle").textContent = BDR.t("garageTitle", { car: carName() });
       $("garageCredits").textContent = BDR.t("credits", { n: app.garage.credits });
-      const l = BDR.quiz.levelData(app.math.level);
-      $("garageMath").textContent = BDR.t("mathLevel", { level: l.level, name: l.name });
+      $("garageMath").textContent = BDR.mathLine(app.math);
       for (const part of U.parts) {
         const n = owned[part.id];
         const bar = $("bar-" + part.id);
         bar.setAttribute("aria-label", BDR.t("upgradeBar", { part: BDR.t("part." + part.id), n, total: U.steps }));
         [...Array(U.steps).keys()].forEach((k) => ($("bar-" + part.id + "-" + k).dataset.on = k < n ? "1" : "0"));
-        const next = BDR.garage.nextStep(owned, part.id, app.garage.credits, app.math.level);
+        const next = BDR.garage.nextStep(owned, part.id, app.garage.credits, BDR.garage.unlockLevel(app));
         const button = $("buy-" + part.id);
-        button.disabled = !next.ok;
+        // One upgrade a day. A step that also needs a higher math level says that instead.
+        const tomorrow = app.garage.upgradedToday && next.reason !== "max" && next.reason !== "mathLevel";
+        button.disabled = !next.ok || tomorrow;
         button.textContent = next.reason === "max" ? BDR.t("upgradeMax")
           : next.reason === "mathLevel" ? BDR.t("upgradeNeedsLevel", { level: next.level })
-            : BDR.t("upgradeCost", { cost: next.cost });
+            : tomorrow ? BDR.t("upgradeTomorrow")
+              : BDR.t("upgradeCost", { cost: next.cost });
         button.setAttribute("aria-label", next.reason === "max" ? BDR.t("upgradeMaxLabel", { part: BDR.t("part." + part.id) })
           : BDR.t("upgradeLabel", { part: BDR.t("part." + part.id), step: next.step, text: button.textContent }));
       }
@@ -76,8 +78,9 @@
       /** Start a ten-question drill at the player's current level. */
       startDrill(seed) {
         const cfg = BDR.data.credits;
-        drill = { index: 0, total: cfg.drillQuestions, right: 0, rng: BDR.rng(seed || BDR.hash("drill/" + app.time + "/" + app.garage.credits)) };
-        drill.question = BDR.quiz.question(app.math.level, drill.rng);
+        drill = { index: 0, total: cfg.drillQuestions, right: 0, rng: BDR.rng(seed || BDR.hash("drill/" + app.time + "/" + app.garage.credits + "/" + Math.floor(app.wallMs || 0))),
+          used: BDR.quiz.newSet() };
+        drill.question = BDR.quiz.question(app.math.level, drill.rng, drill.used);
         $("garageMain").hidden = true;
         $("drill").hidden = false;
         renderDrill();
@@ -117,7 +120,7 @@
           $("garageNote").textContent = BDR.t("drillDone", { right: earned / BDR.data.credits.perRightAnswer, n: earned });
           return;
         }
-        drill.question = BDR.quiz.question(app.math.level, drill.rng);
+        drill.question = BDR.quiz.question(app.math.level, drill.rng, drill.used);
         renderDrill();
       },
       /** Each frame while the garage is open: turn the car (or hold it still) and frame it from the side. */

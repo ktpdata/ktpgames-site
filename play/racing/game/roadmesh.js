@@ -18,8 +18,8 @@
     for (let k = from; k <= to; k++) {
       const i = closed ? ((k % n) + n) % n : Math.min(k, n - 1);
       const p = samples[i];
-      const a = typeof inner === "function" ? inner(p) : inner;
-      const b = typeof outer === "function" ? outer(p) : outer;
+      const a = typeof inner === "function" ? inner(p, i) : inner;
+      const b = typeof outer === "function" ? outer(p, i) : outer;
       for (const off of [a, b]) {
         positions.push(p.x + p.rx * off, p.y + Math.sin(p.bank) * off + lift, p.z + p.rz * off);
         const c = colorAt ? colorAt(p, k) : [1, 1, 1];
@@ -182,5 +182,27 @@
     return group;
   }
 
-  BDR.roadMesh = { build, ribbon, kerbRuns, vergeSpans, KERB_RADIUS };
+  /** Racing line colours: on the gas, and braking for the corner ahead. */
+  const LINE_GAS = [0.25, 0.85, 0.35];
+  const LINE_BRAKE = [0.95, 0.25, 0.2];
+  const LINE_WIDTH = 0.6;
+
+  /**
+   * The fastest way round, drawn on the road: the racing line the computer drivers follow (`line.offset` per
+   * sample), green where the car can be on the gas and red where it should be braking for the corner ahead
+   * (where the best speed `plan` falls).
+   */
+  function racingLine(THREE, track, line, plan) {
+    const n = track.samples.length;
+    const last = track.closed ? n : n - 1;
+    const braking = (i) => plan[track.closed ? (i + 1) % n : Math.min(i + 1, n - 1)] < plan[i] - 0.01;
+    const geometry = ribbon(THREE, track, 0, last, (p, i) => line.offset[i] - LINE_WIDTH / 2, (p, i) => line.offset[i] + LINE_WIDTH / 2,
+      LIFT + 0.015, (p, k) => (braking(((k % n) + n) % n) ? LINE_BRAKE : LINE_GAS));
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.name = "racingLine";
+    return mesh;
+  }
+
+  BDR.roadMesh = { build, ribbon, racingLine, kerbRuns, vergeSpans, KERB_RADIUS };
 })();

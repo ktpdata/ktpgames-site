@@ -60,5 +60,11 @@
   /** Credits for a race finish. */
   const raceCredits = (place) => BDR.data.credits.race[place - 1] || 0;
 
-  BDR.garage = { normalize, nextStep, buy, apply, appliesIn, raceCredits };
+  /** The level upgrade steps are gated on: the higher of the current math level and the highest reached, so a
+   *  step already earned stays open after a drop (or a parent moving the player down). With Learning Mode off (a
+   *  parent's choice for an older driver) every step is open; credits and one upgrade a day still apply. */
+  const unlockLevel = (app) => (app.learningMode === false ? BDR.data.mathLevels.length
+    : Math.max(app.math.level, app.highestMathLevel || 1));
+
+  BDR.garage = { normalize, nextStep, buy, apply, appliesIn, raceCredits, unlockLevel };
 })();

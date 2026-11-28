@@ -1,5 +1,6 @@
-// Difficulty changes track-limit strictness, grip margin and medal times. Nothing else.
-// limitMargin: metres past the road edge (beyond the kerb) a wheel may go before it counts as off.
+// Difficulty changes driving-school strictness, grip margin and medal times. Nothing else.
+// limitMargin: metres past the road edge (beyond the kerb) a wheel may go before a school lesson counts it as off
+// (lap times never count it).
 // gripMargin: multiplier on available cornering grip. medalScale: multiplier on medal target times.
 (function () {
   "use strict";

@@ -3,9 +3,9 @@
 (function () {
   "use strict";
   const FIELDS = ["mode", "track", "layout", "car", "difficulty", "model", "sensitivity"];
-  const TOGGLES = ["racingLine", "autoGas", "tiltOnIPad"];
+  const TOGGLES = ["steerHelp", "racingLine", "autoGas", "tiltOnIPad"];
   const DEFAULTS = { mode: "trial", track: null, layout: null, car: "hatch", difficulty: "normal", model: "arcade",
-    sensitivity: 0, racingLine: false, autoGas: false, tiltOnIPad: false };
+    sensitivity: 0, steerHelp: true, racingLine: false, autoGas: false, tiltOnIPad: false };
 
   /** Tracks offered to the player: the real ones, or the test circuit while it is the only one. */
   function playableTracks() {
@@ -56,16 +56,17 @@
     if (!BDR.data.difficulty[c.difficulty]) c.difficulty = "normal";
     if (!BDR.data.models.includes(c.model)) c.model = "arcade";
     if (!BDR.data.sensitivities.includes(c.sensitivity)) c.sensitivity = 0;
+    c.steerHelp = c.steerHelp !== false;
     c.racingLine = !!c.racingLine;
     c.autoGas = !!c.autoGas;
     c.tiltOnIPad = !!c.tiltOnIPad;
     return c;
   }
 
-  /** The ten-field settings record the native store accepts. */
+  /** The eleven-field settings record the native store accepts. */
   function toSettings(c) {
     return { track: c.track, layout: c.layout, car: c.car, mode: c.mode, difficulty: c.difficulty, model: c.model,
-      sensitivity: c.sensitivity, racingLine: c.racingLine, autoGas: c.autoGas, tiltOnIPad: c.tiltOnIPad };
+      sensitivity: c.sensitivity, steerHelp: c.steerHelp, racingLine: c.racingLine, autoGas: c.autoGas, tiltOnIPad: c.tiltOnIPad };
   }
 
   function name(kind, item) {
@@ -111,14 +112,15 @@
       const layouts = BDR.track.layoutsOf(track).filter((l) => layoutAllowed(rules, l));
       options($("pickLayout"), layouts.map((l) => ({ value: l.id, label: layoutName(l) })), c.layout);
       options($("pickCar"), BDR.data.cars.map((x) => ({ value: x.id, label: name("car", x) })), c.car);
-      $("pickTrack").disabled = !!rules.daily;
-      $("pickLayout").disabled = !!rules.daily;
+      $("pickTrack").disabled = !!(rules.daily || rules.generated);
+      $("pickLayout").disabled = !!(rules.daily || rules.generated);
       options($("pickDifficulty"), BDR.difficultyIds.map((d) => ({ value: d, label: BDR.t("difficulty." + d) })), c.difficulty);
       options($("pickModel"), BDR.data.models.map((m) => ({ value: m, label: BDR.t("model." + m) })), c.model);
       options($("pickSensitivity"), BDR.data.sensitivities.map((s) => ({ value: s, label: BDR.t("sensitivity." + s) })), c.sensitivity);
       TOGGLES.forEach((key) => $(key).setAttribute("aria-pressed", String(!!c[key])));
       // The tilt switch exists only on iPad; Mac never tilts and iPhone always does.
       $("tiltOnIPad").hidden = app.device !== "iPad";
+      $("resetPedals").hidden = !(app.pedals && app.pedals.custom);
       $("modeHint").textContent = BDR.t("modeHint." + c.mode);
       $("leaderboard").hidden = !boardFor(c);
       showBest();
@@ -127,12 +129,17 @@
 
     /** The player's math level: it sets the pit crew's and garage drills' questions. */
     function showMath() {
-      const l = BDR.quiz.levelData(app.math.level);
-      $("setupMath").textContent = BDR.t("mathLevel", { level: l.level, name: l.name });
+      $("setupMath").textContent = BDR.mathLine(app.math);
     }
 
     function showBest() {
       const c = app.choice;
+      showDailyStats();
+      if (BDR.modes.rulesFor(c.mode).generated) {
+        const gen = BDR.trackGen.today();
+        $("setupBest").textContent = BDR.t("dailyRaceToday", { track: gen.name });
+        return;
+      }
       if (BDR.modes.rulesFor(c.mode).daily) {
         const today = BDR.daily.today();
         const best = dailyBest && dailyBest.day === today.day ? BDR.t("bestFor", { time: BDR.math.formatTime(dailyBest.ms) }) : BDR.t("noBestYet");
@@ -146,6 +153,14 @@
       }
       const ms = bests[c.track + "/" + c.layout + "/" + c.car];
       $("setupBest").textContent = ms ? BDR.t("bestFor", { time: BDR.math.formatTime(ms) }) : BDR.t("noBestYet");
+    }
+
+    /** Daily race streaks and trends, shown only in that mode. */
+    function showDailyStats() {
+      const el = $("dailyStats");
+      el.hidden = !BDR.modes.rulesFor(app.choice.mode).generated;
+      if (el.hidden) return;
+      el.textContent = BDR.dailyRace.summary(app.dailyRaces, BDR.dayKey(BDR.today())).join(" ");
     }
 
     /** The Game Center board for the chosen layout, or null. The button hides when there is none. */
@@ -191,28 +206,48 @@
         dailyBest = value;
         showBest();
       }
+      if (key === "dailyRaces" && value) showBest();
       if (key === "bestLaps" && value) {
         bests = value;
+        updateDriver();
         showBest();
       }
     });
 
+    /** Driver level from lessons and medals: it loosens Arcade's corner limits (game/driverlevel.js). */
+    function updateDriver() {
+      const D = BDR.driverLevel, pts = D.points(app.progress.school, bests);
+      app.progress.bests = bests;
+      app.progress.freedom = D.freedom(pts);
+      $("driverLevel").textContent = BDR.t(app.progress.freedom >= 1 ? "driverLevelFree" : "driverLevel", {
+        level: D.level(pts), max: D.LEVELS, pct: Math.round(app.progress.freedom * 100) });
+    }
+
     return {
       fill,
       change,
+      updateDriver,
       save,
       boardFor,
       /** Restore last-used settings and saved bests. Resolves once the choice is applied. */
       async restore() {
-        const [settings, laps, school, daily, math, credits, upgrades] = await Promise.all([BDR.store.get("settings"),
+        const [settings, laps, school, daily, math, credits, upgrades, pedals, dailyRaces, highest, lastUpgradeDay, learningMode] = await Promise.all([BDR.store.get("settings"),
           BDR.store.get("bestLaps"), BDR.store.get("schoolCleared"), BDR.store.get("dailyBest"), BDR.store.get("mathProgress"),
-          BDR.store.get("credits"), BDR.store.get("upgrades")]);
+          BDR.store.get("credits"), BDR.store.get("upgrades"), BDR.store.get("pedals"), BDR.store.get("dailyRaces"),
+          BDR.store.get("highestMathLevel"), BDR.store.get("lastUpgradeDay"), BDR.store.get("learningMode")]);
+        app.dailyRaces = BDR.dailyRace.normalize(dailyRaces);
         if (math && typeof math === "object") app.math = BDR.quiz.normalize(math);
+        const top = BDR.data.mathLevels.length;
+        app.highestMathLevel = Math.max(app.math.level, Number.isInteger(highest) && highest <= top ? highest : 1);
         if (Number.isInteger(credits) && credits >= 0) app.garage.credits = credits;
         if (upgrades && typeof upgrades === "object") app.garage.upgrades = BDR.garage.normalize(upgrades);
+        if (BDR.isDayKey(lastUpgradeDay)) app.garage.lastUpgradeDay = lastUpgradeDay;
+        app.learningMode = learningMode !== false;
+        if (app.pedals) app.pedals.restore(pedals);
         if (daily && typeof daily === "object") dailyBest = daily;
         if (laps && typeof laps === "object") bests = laps;
         if (Number.isInteger(school)) app.progress.school = school;
+        updateDriver();
         const before = JSON.stringify(app.choice);
         if (settings && typeof settings === "object") Object.assign(app.choice, normalize(settings, app.progress));
         fill();

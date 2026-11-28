@@ -1,4 +1,5 @@
-// Race: five computer cars, three laps, a standing start from a grid behind the line.
+// Race: five computer cars, three laps (or as many as the mode asks), a standing start from a grid behind the line.
+// Tracks without a pit lane have no stops and no missed-stop penalty.
 // Rivals drive a seeded mix of car types, each in its own colour. Every car makes one pit stop: the player's is
 // a math stop (game/pitstop.js), the rivals' last a seeded time set by their skill. Missing it costs time.
 (function () {
@@ -21,7 +22,7 @@
     return { s: track.startS - 8 - row * 9 - (slot % 2) * 4.5, offset: side * p.w * 0.22 };
   }
 
-  function create(app, seed) {
+  function create(app, seed, opts) {
     const { session, THREE, scene } = app;
     const track = session.track;
     const rng = BDR.rng(seed);
@@ -37,7 +38,7 @@
       BDR.physics.place(car, track, slot.s, slot.offset, 0);
       const skill = Math.min(1, Math.max(0, base + rng.range(-0.06, 0.06)));
       const driver = BDR.ai.createDriver(car, track, { seed: BDR.hash(seed + ":" + i), skill, name: "car" + i });
-      const timer = BDR.createLapTimer(track, { limitMargin: Infinity, quiet: true });
+      const timer = BDR.createLapTimer(track, { quiet: true });
       const model = BDR.carModel.build(THREE, spec, { colors: { body: COLORS[i % COLORS.length] } });
       scene.add(model);
       const plan = BDR.data.pit.rivals;
@@ -47,7 +48,7 @@
     const playerSlot = gridSlot(track, PLAYER_SLOT);
     BDR.physics.place(session.car, track, playerSlot.s, playerSlot.offset, 0);
 
-    const state = { countdown: COUNTDOWN, started: false, finishOrder: [], playerPlace: null, laps: 3, done: false,
+    const state = { countdown: COUNTDOWN, started: false, finishOrder: [], playerPlace: null, laps: (opts && opts.laps) || 3, done: false,
       startTime: 0, playerPitted: false, pitStop: null, penalty: 0 };
     const lane = BDR.pitLane.of(track);
     let playerPit = null, launchLeft = 0, warnedLap = -1;
@@ -181,7 +182,7 @@
         if (!state.playerPlace && laps >= state.laps) {
           state.finishOrder.push("player");
           state.playerPlace = state.finishOrder.length;
-          if (!state.playerPitted) {
+          if (lane && !state.playerPitted) {
             state.penalty = BDR.data.pit.missedPenalty;
             state.playerPlace = placeWithPenalty(time, state.penalty);
           }

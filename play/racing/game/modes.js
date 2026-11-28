@@ -12,14 +12,15 @@
     trial: { start: "rolling", laps: 0, ghost: true, saveBest: true, submits: true },
     daily: { start: "rolling", laps: 0, ghost: false, saveBest: false, daily: true },
     race: { start: "grid", laps: 3, ghost: false, saveBest: false, race: true, circuitsOnly: true },
+    // A new generated circuit every day (game/trackgen.js); laps set so the race lasts at least three minutes.
+    dailyRace: { start: "grid", laps: "auto", ghost: false, saveBest: false, race: true, circuitsOnly: true, generated: true },
     rally: { start: "stage", laps: 0, ghost: false, saveBest: true, splits: true, stagesOnly: true },
   };
   // Modes that only use the authored direction of each circuit.
   for (const id in MODES) if (MODES[id].forwardOnly) MODES[id].layouts = (l) => !l.reversed;
-  const ROLLING_BACK = 140;      // metres before the line a rolling start begins
+  const ROLLING_BACK = 140;      // metres before the line a rolling start begins, at 25 mph (BDR.physics.MIN_SPEED)
   const STAGE_COUNTDOWN = 3;     // seconds before a rally stage starts
   const SUBMIT_CAR = "hatch";    // the Cape Aidan GT: the only car whose times go to Game Center
-  const ROLLING_SPEED = 0.55;    // fraction of top speed
 
   function rulesFor(id) {
     return MODES[id] || MODES.trial;
@@ -53,8 +54,7 @@
       run.race = null;
       run.count = (run.count || 0) + 1;
       run.startTime = app.time;
-      session.timer = BDR.createLapTimer(track, { limitMargin: diff.limitMargin });
-      session.totalLaps = run.rules.laps || 0;
+      session.timer = BDR.createLapTimer(track);
       session.gapMs = null;
       run.playback = null;
       run.recording = false;
@@ -65,16 +65,17 @@
       // Garage upgrades count in Race and Rally only; everywhere else the car is stock so times compare.
       const owned = BDR.garage.appliesIn(app.choice.mode) && app.garage ? app.garage.upgrades[session.carId] : null;
       car.spec = BDR.garage.apply(BDR.carById(session.carId), owned);
+      session.totalLaps = run.rules.laps === "auto" ? BDR.dailyRace.laps(track, car.spec) : run.rules.laps || 0;
       if (run.lesson) {
         const plan = BDR.school.plan(run.lesson, track, car);
         const medal = (session.layout.medals || {})[run.lesson.goal.medal];
         run.judge = BDR.school.createJudge(plan, track, { limitMargin: diff.limitMargin, medalMs: medal && medal * diff.medalScale });
         session.goal = BDR.school.goalText(plan);
         if (session.setMarkers) session.setMarkers(plan.markers);
-        if (plan.lap) BDR.physics.place(car, track, track.startS - ROLLING_BACK, 0, car.spec.topSpeed * ROLLING_SPEED);
+        if (plan.lap) BDR.physics.place(car, track, track.startS - ROLLING_BACK, 0, BDR.physics.MIN_SPEED);
         else BDR.physics.place(car, track, plan.from - 30, 0, run.lesson.startSpeed);
       } else if (run.rules.start === "rolling" && track.closed) {
-        BDR.physics.place(car, track, track.startS - ROLLING_BACK, 0, car.spec.topSpeed * ROLLING_SPEED);
+        BDR.physics.place(car, track, track.startS - ROLLING_BACK, 0, BDR.physics.MIN_SPEED);
       } else if (run.rules.start === "stage") {
         BDR.physics.place(car, track, Math.min(track.startS, track.length), 0, 0);
         run.countdown = STAGE_COUNTDOWN;
@@ -85,7 +86,7 @@
       }
       car.distance = 0;
       if (run.rules.race) {
-        run.race = BDR.race.create(app, BDR.hash((BDR.today ? BDR.dayKey(BDR.today()) : "") + "/race/" + session.trackId + "/" + run.count));
+        run.race = BDR.race.create(app, BDR.hash((BDR.today ? BDR.dayKey(BDR.today()) : "") + "/race/" + session.trackId + "/" + run.count), { laps: session.totalLaps });
         car.distance = 0;
       }
       if (run.rules.ghost) {

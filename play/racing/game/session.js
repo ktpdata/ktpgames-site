@@ -14,8 +14,9 @@
     /** Load a track/layout/car. Returns which parts were rebuilt. */
     session.load = function (choice) {
       const rebuilt = [];
-      const trackData = BDR.data.tracks.find((t) => t.id === choice.track) || BDR.data.tracks[0];
-      const layout = findLayout(trackData, choice.layout);
+      const generated = BDR.modes.rulesFor(choice.mode).generated;
+      const trackData = generated ? BDR.trackGen.today() : BDR.data.tracks.find((t) => t.id === choice.track) || BDR.data.tracks[0];
+      const layout = generated ? trackData.layouts[0] : findLayout(trackData, choice.layout);
       if (trackData.id !== session.trackId || layout.id !== session.layoutId) {
         if (session.roadGroup) dispose(session.roadGroup);
         if (session.scenery) dispose(session.scenery.group);
@@ -49,7 +50,13 @@
         }
         session.car = BDR.physics.createCar(spec, session.track, session.track.startS, 0);
         session.carId = spec.id;
+        // The racing line, coloured for this car's braking points.
+        if (session.lineMesh) dispose(session.lineMesh);
+        const line = BDR.ai.prepare(session.track);
+        session.lineMesh = BDR.roadMesh.racingLine(THREE, session.track, line, BDR.ai.speedPlan(session.track, line, spec, 0.98));
+        scene.add(session.lineMesh);
       }
+      session.lineMesh.visible = !!choice.racingLine;
       return rebuilt;
     };
 

@@ -1,4 +1,5 @@
-// Driving school: turns a lesson into a stretch of road, markers and a pass mark, and judges the drive.
+// Driving school: turns a lesson into a stretch of road and markers, and coaches the drive. A lesson is never
+// failed: finishing the stretch (or the lap) passes it, with a tip for next time if something could be better.
 (function () {
   "use strict";
   const { wrap, mph } = BDR.math;
@@ -52,16 +53,19 @@
   }
 
   /**
-   * Judge a lesson as it is driven. update() returns null while running, or { pass, reason } when decided.
+   * Coach a lesson as it is driven. update() returns null while running, or { pass: true, reason, tip } at the
+   * end, where tip names the first thing to try differently next time (or is null).
    * progress: metres from the section start. Section time limits are set from `limitMs` when given.
    */
   function createJudge(p, track, options) {
     const goal = p.lesson.goal;
-    const state = { offTime: 0, slid: false, done: null, prev: null, checked: {}, time: 0 };
+    const state = { tip: null, offTime: 0, slid: false, done: null, prev: null, checked: {}, time: 0 };
     const limitMs = options && options.limitMs;
     const length = p.lap ? track.length : track.ahead(wrap(p.from, track.length), wrap(p.to, track.length));
     const progress = (car) => track.ahead(wrap(p.from, track.length), car.s);
-    const decide = (pass, reason) => (state.done = { pass, reason });
+    const finish = () => (state.done = { pass: true, reason: "schoolPassed", tip: state.tip });
+    // The first thing that could be better becomes the tip; the drive carries on.
+    const note = (reason) => { if (!state.tip) state.tip = reason; };
     const outsideShare = (car, dir) => (-dir * car.offset) / (car.trackSample.w / 2);
 
     return {
@@ -70,17 +74,18 @@
       update(car, dt, lapRecord) {
         if (state.done) return state.done;
         state.time += dt;
-        if (p.lap) {
-          if (!lapRecord) return null;
-          if (!lapRecord.valid) return decide(false, lapRecord.cut ? "schoolOffRoad" : "schoolMissed");
-          if (goal.kind === "timedLap" && lapRecord.ms > options.medalMs) return decide(false, "schoolTooSlow");
-          return decide(true, "schoolPassed");
-        }
-        const d = progress(car);
         const half = car.trackSample.w / 2;
         const off = Math.abs(car.offset) - car.spec.size.width / 2 > half + (options.limitMargin || 0);
         if (off) state.offTime += dt;
-        if (state.offTime > (goal.offSeconds || 0) + 1e-9) return decide(false, "schoolOffRoad");
+        if (p.lap) {
+          if (state.offTime > 1e-9) note("schoolOffRoad");
+          if (!lapRecord) return null;
+          if (!lapRecord.valid) note("schoolMissed");
+          if (goal.kind === "timedLap" && lapRecord.ms > options.medalMs) note("schoolTooSlow");
+          return finish();
+        }
+        const d = progress(car);
+        if (state.offTime > (goal.offSeconds || 0) + 1e-9) note("schoolOffRoad");
         if (Math.abs(car.slip || 0) > (goal.slip || Infinity)) state.slid = true;
         for (const m of p.markers) {
           if (state.checked[m.kind]) continue;
@@ -88,16 +93,16 @@
           if (state.prev === null || state.prev >= md || d < md) continue;
           state.checked[m.kind] = true;
           const dir = p.corner.dir;
-          if (goal.kind === "entrySpeed" && m.kind === "entry" && car.speed > p.maxSpeed) return decide(false, "schoolTooFast");
-          if (goal.kind === "entryLine" && m.kind === "entry" && outsideShare(car, dir) < goal.share) return decide(false, "schoolNotOutside");
-          if (goal.kind === "apexLine" && m.kind === "apex" && -outsideShare(car, dir) < goal.share) return decide(false, "schoolMissedApex");
-          if (goal.kind === "exitLine" && m.kind === "exit" && outsideShare(car, dir) < goal.share) return decide(false, "schoolNarrowExit");
+          if (goal.kind === "entrySpeed" && m.kind === "entry" && car.speed > p.maxSpeed) note("schoolTooFast");
+          if (goal.kind === "entryLine" && m.kind === "entry" && outsideShare(car, dir) < goal.share) note("schoolNotOutside");
+          if (goal.kind === "apexLine" && m.kind === "apex" && -outsideShare(car, dir) < goal.share) note("schoolMissedApex");
+          if (goal.kind === "exitLine" && m.kind === "exit" && outsideShare(car, dir) < goal.share) note("schoolNarrowExit");
         }
         state.prev = d;
         if (d >= length && d < length + 50) {
-          if (limitMs && state.time * 1000 > limitMs) return decide(false, "schoolTooSlow");
-          if (goal.kind === "slide" && !state.slid) return decide(false, "schoolNoSlide");
-          return decide(true, "schoolPassed");
+          if (limitMs && state.time * 1000 > limitMs) note("schoolTooSlow");
+          if (goal.kind === "slide" && !state.slid) note("schoolNoSlide");
+          return finish();
         }
         return null;
       },

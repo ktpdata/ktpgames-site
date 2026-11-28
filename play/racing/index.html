@@ -33,8 +33,8 @@
     <button class="pedal steer" data-hold="left" data-t-label="steerLeft">◀</button>
     <button class="pedal steer" data-hold="right" data-t-label="steerRight">▶</button>
   </div>
-  <div class="pedals-right"><button id="handbrake" class="pedal" data-hold="handbrake" data-t="handbrake"></button><button id="brake" class="pedal" data-hold="brake" data-t="brake"></button></div>
-  <div class="pedals-left"><button id="throttle" class="pedal" data-hold="throttle" data-t="throttle"></button></div>
+  <div class="pedals-right" id="pedalsBrake"><button id="handbrake" class="pedal" data-hold="handbrake" data-t="handbrake"></button><button id="brake" class="pedal" data-hold="brake" data-t="brake"></button></div>
+  <div class="pedals-left" id="pedalsGas"><button id="throttle" class="pedal" data-hold="throttle" data-t="throttle"></button></div>
   <section id="setup" class="panel setup">
     <h1 data-t="appName"></h1>
     <div class="setup-grid">
@@ -47,17 +47,57 @@
       <label for="pickSensitivity" data-t="labelSteering"></label><select id="pickSensitivity"></select>
     </div>
     <div class="setup-toggles">
+      <button id="steerHelp" class="toggle" aria-pressed="true" data-t="steerHelp"></button>
       <button id="racingLine" class="toggle" aria-pressed="false" data-t="racingLine"></button>
       <button id="autoGas" class="toggle" aria-pressed="false" data-t="autoGas"></button>
       <button id="tiltOnIPad" class="toggle" aria-pressed="false" data-t="tiltOnIPad" hidden></button>
+      <button id="resetPedals" class="toggle" data-t="resetPedals" hidden></button>
     </div>
     <p class="setup-info"><span id="modeHint"></span> <span id="setupBest"></span></p>
+    <p class="setup-info" id="dailyStats" hidden></p>
     <p class="setup-info" id="setupMath"></p>
+    <p class="setup-info" id="driverLevel"></p>
     <div class="actions">
       <button id="start" class="primary" data-t="start"></button>
       <button id="leaderboard" class="secondary" data-t="gameCenter" hidden></button>
       <button id="garageOpen" class="secondary" data-t="garage"></button>
+      <button id="parentsOpen" class="secondary" data-t="parents" data-t-label="parentsLabel"></button>
     </div>
+  </section>
+  <section id="parents" class="panel parents" role="dialog" aria-modal="true" aria-labelledby="parentHeading">
+    <p class="parent-label" data-t="parentsFor"></p>
+    <h2 id="parentHeading" tabindex="-1"></h2>
+    <div id="parentNotice" hidden>
+      <p data-t="noticeBody"></p>
+      <p data-t="noticeOlder"></p>
+      <div class="actions"><button id="keepLearning" class="primary" data-t="keepLearning"></button><button id="olderDriver" class="secondary" data-t="olderDriver"></button></div>
+      <p class="parent-note" data-t="noticeFoot"></p>
+    </div>
+    <div id="parentConfirmation" hidden>
+      <p id="confirmationBody"></p>
+      <div class="actions"><button id="parentStart" class="primary" data-t="startDriving"></button></div>
+    </div>
+    <div id="parentSettings" hidden>
+      <div class="parent-row"><div><b id="learningName" data-t="learningName"></b><p id="learningHelp" data-t="learningHelp"></p></div><button id="learningSwitch" class="secondary" role="switch" aria-labelledby="learningName" aria-describedby="learningHelp"></button></div>
+      <div class="parent-row"><div><b data-t="parentPinName"></b><p data-t="parentPinHelp"></p></div><button id="changePIN" class="secondary" data-t="changePin"></button></div>
+      <div class="parent-row"><div><b id="biometricName" data-t="biometricName"></b><p id="biometricWarning" data-t="biometricWarning"></p></div><button id="biometricSwitch" class="secondary" role="switch" aria-labelledby="biometricName" aria-describedby="biometricWarning"></button></div>
+      <div class="parent-row"><div><b id="mathLevelName" data-t="parentMathName"></b><p id="mathLevelHelp" data-t="parentMathHelp"></p></div><div class="parent-pick"><select id="parentMathLevel" aria-labelledby="mathLevelName" aria-describedby="mathLevelHelp"></select><button id="setMathLevel" class="secondary" data-t="parentMathSet"></button></div></div>
+      <div class="parent-row"><b data-t="showNoticeName"></b><button id="showNotice" class="secondary" data-t="showNotice"></button></div>
+      <p id="parentStatus" class="parent-note" role="status"></p>
+      <div class="actions"><button id="parentsClose" class="primary" data-t="parentsDone"></button></div>
+    </div>
+    <div id="parentPin" hidden>
+      <p id="pinNote" class="parent-note" data-t="pinNote"></p>
+      <p id="pinCount" class="pin-count" role="status"></p>
+      <div id="pinKeys" class="pin-keys"></div>
+      <div class="actions"><button id="pinCancel" class="secondary" data-t="pinCancel"></button><button id="pinForgot" class="secondary" data-t="pinForgot"></button><button id="pinSubmit" class="primary" disabled></button></div>
+    </div>
+    <div id="parentRecovery" hidden>
+      <label for="parentQuestion" data-t="parentQuestionLabel"></label><select id="parentQuestion"></select>
+      <label for="parentAnswer" data-t="parentAnswerLabel"></label><input id="parentAnswer" type="password" autocomplete="off" maxlength="512">
+      <div class="actions"><button id="recoveryCancel" class="secondary" data-t="pinCancel"></button><button id="recoverySave" class="primary" data-t="parentAnswerSave"></button></div>
+    </div>
+    <p id="parentError" class="parent-error" role="alert"></p>
   </section>
   <section id="garage" class="panel garage" aria-labelledby="garageTitle">
     <div id="garageMain">
@@ -95,6 +135,7 @@
   <section id="overlay" class="panel">
     <h2 id="overlayTitle" data-t="paused"></h2>
     <p id="overlayMsg" data-t="holdLikeWheel"></p>
+    <p id="pedalHint" data-t="pedalHint"></p>
     <div class="actions">
       <button id="overlayAction" class="primary" data-t="resume"></button>
       <button id="overlayNext" class="primary" hidden></button>
@@ -132,6 +173,7 @@
 <script src="game/bridge.js"></script>
 <script src="game/store.js"></script>
 <script src="game/input.js"></script>
+<script src="game/pedalmove.js"></script>
 <script src="game/surfaces.js"></script>
 <script src="game/pitlane.js"></script>
 <script src="game/quiz.js"></script>
@@ -143,8 +185,11 @@
 <script src="game/laps.js"></script>
 <script src="game/ghost.js"></script>
 <script src="game/school.js"></script>
+<script src="game/driverlevel.js"></script>
 <script src="game/daily.js"></script>
 <script src="game/ai.js"></script>
+<script src="game/trackgen.js"></script>
+<script src="game/dailyrace.js"></script>
 <script src="game/race.js"></script>
 <script src="game/pitstop.js"></script>
 <script src="game/garage.js"></script>
@@ -154,6 +199,7 @@
 <script src="game/minimap.js"></script>
 <script src="game/hud.js"></script>
 <script src="game/setup.js"></script>
+<script src="game/parents.js"></script>
 <script src="game/main.js"></script>
 </body>
 </html>
