@@ -100,7 +100,9 @@ h2 { font-family: var(--rounded); font-weight: 600; font-size: 2rem; margin: 0 0
 .card .links { margin-top: auto; padding-top: 16px; font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .card .links a { font-weight: 500; text-decoration: none; }
 .card .links a:hover { text-decoration: underline; }
-.card .store { margin-top: 14px; }
+.card .store { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; }
+.card .store .btn { padding: 10px 22px; }
+.prose .store { display: flex; flex-wrap: wrap; gap: 10px; }
 .card .store img { height: 40px; }
 
 /* Prose pages */
