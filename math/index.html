@@ -4,14 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Brain Drain Math</title>
-<link rel="canonical" href="https://apps.apple.com/us/app/brain-drain-math/id6820587852">
-<meta http-equiv="refresh" content="0; url=https://apps.apple.com/us/app/brain-drain-math/id6820587852">
-<script>location.replace("https://apps.apple.com/us/app/brain-drain-math/id6820587852");</script>
-<style>body{font-family:-apple-system,system-ui,sans-serif;background:#1a0b3a;color:#fff;text-align:center;padding:3rem 1rem}a{color:#ffd76a}</style>
+<title>Get Brain Drain Math</title>
+<script>
+// One link for both stores: Android phones go to Google Play, iPhones and iPads to the App Store.
+// Anything else (a computer) stays here and picks a store.
+(function () {
+  var ua = navigator.userAgent || "";
+  var apple = "https://apps.apple.com/us/app/brain-drain-math/id6820587852", play = "https://play.google.com/store/apps/details?id=com.ktpdata.braindrainmath";
+  if (/Android/i.test(ua)) location.replace(play);
+  else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) location.replace(apple);
+})();
+</script>
+<style>
+body{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;background:#1a0b3a;color:#fff;text-align:center;padding:3rem 1rem;margin:0}
+img{border-radius:22%;width:96px;height:96px}
+h1{font-size:1.6rem;margin:1rem 0 .4rem}
+p{color:#cfc6e8;margin:.4rem 0 1.6rem}
+a.store{display:block;max-width:300px;margin:.8rem auto;padding:14px 20px;border-radius:999px;background:#ffd76a;color:#1a1205;font-weight:600;text-decoration:none}
+a.site{color:#ffd76a;font-size:.95rem}
+</style>
 </head>
 <body>
-<p>Taking you to Brain Drain Math on the App Store.</p>
-<p><a href="https://apps.apple.com/us/app/brain-drain-math/id6820587852">Tap here if nothing happens.</a></p>
+<img src="/assets/icons/brain-drain-math.png" alt="">
+<h1>Brain Drain Math</h1>
+<p>Choose your store.</p>
+<a class="store" href="https://apps.apple.com/us/app/brain-drain-math/id6820587852">Download on the App Store</a>
+<a class="store" href="https://play.google.com/store/apps/details?id=com.ktpdata.braindrainmath">Get it on Google Play</a>
+<p style="margin-top:2rem"><a class="site" href="/brain-drain-math/support.html">Support</a> &nbsp;·&nbsp; <a class="site" href="/brain-drain-math/privacy.html">Privacy</a></p>
 </body>
 </html>
